@@ -7,10 +7,19 @@
 ## 1. 开工必读顺序
 
 新会话接入本仓库后，按以下顺序阅读上下文：
-1. `AGENTS.md`（本文件：工作流与不可妥协的红线）
-2. `docs/superpowers/specs/2026-12-02-summitdesk-mvp-design.md`（MVP 权威设计规格书）
-3. `docs/superpowers/plans/2026-12-02-summitdesk-mvp.md`（11 个 TDD 任务实施计划）
-4. `docs/vision.md`（产品愿景与二期边界参考）
+1. `AGENTS.md`（本文件：工作流、省 Token 铁律与不可妥协的红线）
+2. `docs/dev/home-base-hooks.md`（`home-base.js` 压缩底座钩子速查，**免整读大文件**）
+3. `docs/superpowers/specs/2026-12-02-summitdesk-mvp-design.md`（MVP 权威设计规格书）
+4. `docs/superpowers/plans/2026-12-02-summitdesk-mvp.md`（TDD 任务实施计划，含模型档位建议）
+5. `docs/vision.md`（产品愿景与二期边界参考）
+
+---
+
+## 1.5 上下文预算与省 Token 铁律
+
+1. **禁止整读大产物文件**：**严禁**对 `src/home-base.js`（509 KB）、`main.js`（985 KB）、`styles.css`（439 KB）和 `src/styles/base.css`（439 KB）调用全量 `read_file`；一律先查 `docs/dev/home-base-hooks.md`，确需查证时只允许用 `node -e` 或 `grep -o` 定点截取 ≤ 600 字符。
+2. **生成产物不进 diff**：`main.js` 与 `styles.css` 已在 `.gitattributes` 标记 `-diff linguist-generated=true`；样式只改 `src/styles/summit.css`，绝不编辑只读的 `src/styles/base.css`。
+3. **测试输出只看尾部**：全量测试输出较长时重定向至 `.superpowers/` 临时日志并用 `tail -n 40` 读取，避免把数百行通过日志塞进上下文。
 
 ---
 
@@ -39,7 +48,8 @@
 3. **飞书写回安全边界**：所有写操作（创建/更新/移动）15s 超时；超时或结果未知必须抛出 `UNCERTAIN_WRITE` 并明确提示用户去飞书核对，**绝不静默重试**；创建任务必须附带 UUID `client_token`。
 4. **时间戳单位铁律**：飞书 Calendar v4 的 `start_time`/`end_time` 为**秒级字符串**；Task v2 的 `due.timestamp` 与 `completed_at` 为**毫秒级字符串**。
 5. **底座扩展约束**：
-   - 保留 `src/home-base.js` 稳定底座（仅 Task 1 做最小字面量重命名），新功能写在独立 `src/*.js` 并通过 `scripts/build-runtime.cjs` 拼接进 `main.js`。
+   - 保留 `src/home-base.js` 稳定底座（仅 Task 1b 做最小字面量重命名），新功能写在独立 `src/*.js` 并通过 `scripts/build-runtime.cjs` 拼接进 `main.js`；原样式保留在只读 `src/styles/base.css`，新样式全部写在 `src/styles/summit.css` 并拼接生成 `styles.css`。
+   - 卡片瘦身策略：整文件模块彻底删除，但压缩底座内建卡片仅从卡片选择器（`Il`/`Pl`）隐藏，**不动注册表 `ls`/`Jo`** 以保持备份校验兼容。
    - `CardDefinition.renderEditor(containerEl, editorModal)` 第一参数是 DOM 容器，第二参数是编辑模态框，切勿写反。
    - 禁止向用户 Vault 注入虚拟示例笔记；保留 `ondreu/Hearth` 与 `carrot-tree/carrot-home` 的 MIT `LICENSE` 与 `NOTICE.md` 署名。
    - 新 UI 样式统一使用 `.sd-*` 命名前缀并适配 Obsidian 主题 CSS 变量。

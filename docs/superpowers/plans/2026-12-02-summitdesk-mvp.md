@@ -50,45 +50,65 @@
 | `src/wiki-scaffold.js` | 4 scaffolding commands & modals (init contract, new dept/project/knowledge note) |
 | `src/dept-projects-card.js`, `src/dept-recent-card.js` | Department Projects (quick-edit `processFrontMatter`, sub-notes) & Recent cards |
 | `src/summit-settings.js` | `gs.prototype` routes for `feishu` (local creds + OAuth) and `wiki` (contract + scaffold) |
-| `styles.css` | Slimmed styles + `.sd-*` scoped styles |
+| `src/styles/base.css`, `src/styles/summit.css`, `styles.css` | Read-only upstream base CSS + SummitDesk `.sd-*` CSS concatenated into `styles.css` |
 
 ---
 
-### Task 1: Root Migration, Deep Slimming, Brand Layer & Build/Install Scripts
+### Task 1a: Pure `git mv` Root Migration & Baseline Verification `[执行档 / Hydrogen]`
 
 **Files:**
-- Migrate from `carrot-home-2.2.3/` to root: `manifest.json`, `versions.json`, `package.json`, `package-lock.json`, `LICENSE`, `NOTICE.md`, `styles.css`, `resources/defaults.json`, `src/home-base.js`, `src/modal-style.js`, `src/backup-reliability.js`, `src/workbench-polish.js`, `src/dashboard-shortcuts.js`, `src/tooltip-policy.js`, `scripts/build-runtime.cjs`, `scripts/verify-release.cjs`
-- Keep & adapt tests: `tests/helpers/runtime-host.cjs`, `tests/backup-reliability.test.cjs`, `tests/dashboard-shortcuts.test.cjs`, `tests/modal-style.test.cjs`, `tests/tooltip-policy.test.cjs`, `tests/workbench-refresh.test.cjs`
-- Delete after migration: `carrot-home-2.2.3/` (including unused `brat-bootstrap.js`, `tasks-workspace.js`, `sticky-notes-*.js`, `focus-moment.js`, `top-area*.js`, `sample-notes.json`, and dropped feature tests)
-- Create: `src/summit-brand-and-slim.js`, `scripts/install-to-vault.cjs`, `tests/summit-brand-slim.test.cjs`
+- Move via `git mv` from `carrot-home-2.2.3/` to root: `manifest.json`, `versions.json`, `package.json`, `package-lock.json`, `LICENSE`, `NOTICE.md`, `resources/`, `src/`, `scripts/`, `tests/` (move `carrot-home-2.2.3/styles.css` → `src/styles/base.css` and copy/build `styles.css`)
+- Modify: `manifest.json`, `versions.json`, `package.json`, `NOTICE.md`
 
 **Interfaces:**
-- Consumes: `src/home-base.js` globals (`bs`, `En`, `gs`, `ls`, `Jo`, `Il`, `ds`, `ZC`, `im`, `Pl`, `ua`, `Dt`)
+- Consumes: `carrot-home-2.2.3/` baseline
+- Produces: runnable root repo where `npm ci && node --test tests/*.test.cjs` passes all original baseline tests as a clean checkpoint
+
+- [ ] **Step 1: Move files to root using `git mv` (preserving 100% rename history)**
+
+Move retained files/dirs from `carrot-home-2.2.3/` to repo root via `git mv`, and move `carrot-home-2.2.3/styles.css` to `src/styles/base.css` (and create empty `src/styles/summit.css`). Keep `carrot-home-2.2.3/README.md` / `CHANGELOG.md` / `docs/` deleted or cleaned once moved.
+
+- [ ] **Step 2: Update `manifest.json`, `versions.json`, `package.json`, `NOTICE.md` & install deps**
+
+- `manifest.json`: `id: "summit-desk"`, `name: "SummitDesk"`, `version: "0.1.0"`, `minAppVersion: "1.12.2"`, `isDesktopOnly: true`.
+- `versions.json`: `{ "0.1.0": "1.12.2" }`.
+- `package.json`: `"name": "summit-desk"`, scripts `"build"`, `"verify"`, `"test"`, `"deploy"`.
+- `NOTICE.md`: preserve `Copyright (c) 2026 ondreu` (Hearth) and `carrot-tree/carrot-home` MIT attribution.
+
+Run: `npm ci && node --test tests/*.test.cjs > /tmp/sd-t1a.log 2>&1; tail -n 20 /tmp/sd-t1a.log`
+Expected: `node_modules/` installed cleanly and baseline tests run (note any `carrot-home` ID assertions to be updated in Task 1b).
+
+- [ ] **Step 3: Commit pure migration**
+
+```bash
+git add -A
+git commit -m "chore: git mv carrot-home baseline to repo root"
+```
+
+---
+
+### Task 1b: Deep Slimming, Brand Layer, CSS Split & Install Script `[高档 / Neon]`
+
+**Files:**
+- Delete unused modules & tests: `src/brat-bootstrap.js`, `src/tasks-workspace.js`, `src/sticky-notes-core.js`, `src/sticky-notes-ui.js`, `src/focus-moment.js`, `src/top-area.js`, `src/top-area-settings.js`, `resources/sample-notes.json`, and dropped feature tests (`top-area*`, `sticky-*`, `focus-*`, `pomodoro`, `gantt-card`, `workspace`, `bootstrap`, `date-project-reliability`, `keyboard-focus`, `ui-fixes`, `review-regressions`, `runtime-e2e`, `home-base-security`, `card-picker`)
+- Modify: `src/home-base.js` (minimal literal rename only: `Dt="summit-desk-view"`, `summit-desk:` commands, remove `install-reading-dashboard`), `resources/defaults.json`, `scripts/build-runtime.cjs` (also concatenates `src/styles/base.css` + `src/styles/summit.css` → `styles.css`), `scripts/verify-release.cjs`
+- Create: `src/summit-brand-and-slim.js`, `scripts/install-to-vault.cjs`, `tests/summit-brand-slim.test.cjs`, `tests/install-to-vault.test.cjs`
+
+**Interfaces:**
+- Consumes: `src/home-base.js` globals documented in `docs/dev/home-base-hooks.md` (`bs`, `En`, `gs`, `ls`, `Jo`, `Il`, `ds`, `ZC`, `im`, `Pl`, `ua`, `Dt`)
 - Produces:
   - `window.summitRegisterCard(cardDef, categoryMeta)` — registers a card into `ls`, `Jo`, `Il`, `im`, `Pl` and localizes `ua.editors.kinds` / `ua.templates` / `ua.templateDescriptions`
   - `scripts/install-to-vault.cjs` CLI accepting `--vault <path>` and optional `--symlink`
 
-- [ ] **Step 1: Migrate baseline files from `carrot-home-2.2.3/` to repo root and install npm deps**
-
-Copy the retained directories/files from `carrot-home-2.2.3/` into root (`src/`, `scripts/`, `resources/`, `tests/`, `manifest.json`, `versions.json`, `package.json`, `package-lock.json`, `LICENSE`, `NOTICE.md`, `styles.css`), excluding `brat-bootstrap.js`, `tasks-workspace.js`, `sticky-notes-*.js`, `focus-moment.js`, `top-area*.js`, `sample-notes.json`, and obsolete tests. Do NOT delete `carrot-home-2.2.3/` until `npm ci` and verification succeed.
-
-Update `manifest.json`, `versions.json`, `package.json`, and `NOTICE.md`:
-- `manifest.json`: `{ "id": "summit-desk", "name": "SummitDesk", "version": "0.1.0", "minAppVersion": "1.12.2", "isDesktopOnly": true, ... }`
-- `versions.json`: `{ "0.1.0": "1.12.2" }`
-- `package.json`: `"name": "summit-desk"`, add scripts `"build": "node scripts/build-runtime.cjs"`, `"verify": "node --check main.js && node scripts/verify-release.cjs"`, `"test": "node --test tests/*.test.cjs"`, `"deploy": "node scripts/install-to-vault.cjs"`.
-- `NOTICE.md`: keep `Copyright (c) 2026 ondreu` (Hearth) and `carrot-tree/carrot-home` MIT attribution.
-
-Run: `npm ci`
-Expected: `node_modules/` installed cleanly with `jsdom` and `moment`.
-
-- [ ] **Step 2: Write failing tests in `tests/summit-brand-slim.test.cjs` and `tests/install-to-vault.test.cjs`**
+- [ ] **Step 1: Write failing tests in `tests/summit-brand-slim.test.cjs` and `tests/install-to-vault.test.cjs`**
 
 ```js
 // tests/summit-brand-slim.test.cjs
 // Assert:
 // 1. manifest.id === 'summit-desk', manifest.isDesktopOnly === true
 // 2. defaults.json has 1 dashboard ('日常工作台') with cards: clock, feishu-calendar, bookmarks, recent, feishu-tasks
-// 3. Allowed built-in kinds exclude 'reading', 'pet', 'jira', 'tasks', 'schedule', 'calendar', 'weather', 'rss'
+// 3. Card picker (Il / Pl) hides 'reading', 'pet', 'jira', 'tasks', 'schedule', 'calendar', 'weather', 'rss'
+//    while ls / Jo retain all 29 built-in kinds for backup compatibility
 // 4. First-run bootstrap does NOT create any Markdown files in vault.adapter
 // 5. summitRegisterCard() registers a new card into ls, Jo, Il, im, Pl
 ```
@@ -99,35 +119,31 @@ Expected: `node_modules/` installed cleanly with `jsdom` and `moment`.
 // into <vaultDir>/.obsidian/plugins/summit-desk/ and NEVER overwrites an existing data.json.
 ```
 
-Run: `node --test tests/summit-brand-slim.test.cjs`
-Expected: FAIL (missing `src/summit-brand-and-slim.js` / `scripts/install-to-vault.cjs`).
+Run: `node --test tests/summit-brand-slim.test.cjs tests/install-to-vault.test.cjs`
+Expected: FAIL (`src/summit-brand-and-slim.js` / `scripts/install-to-vault.cjs` not found).
 
-- [ ] **Step 3: Apply minimal literal branding patch to `src/home-base.js`, update `resources/defaults.json`, and implement `src/summit-brand-and-slim.js`**
+- [ ] **Step 2: Implement slimming, branding, CSS concatenation, and `install-to-vault.cjs`**
 
-- In `src/home-base.js`: change `var Dt="carrot-home-view"` → `var Dt="summit-desk-view"`, `carrot-home:` command targets in defaults/actions → `summit-desk:`, and remove the hardcoded `install-reading-dashboard` command registration inside `bs.prototype.onload`.
-- In `resources/defaults.json`: replace default dashboard `"Home"` with `"日常工作台"` containing 5 cards (`clock`, `feishu-calendar`, `bookmarks`, `recent`, `feishu-tasks`) using the 25% left / 75% right layout.
-- Implement `src/summit-brand-and-slim.js`:
-  - Export/attach `summitBrandCore()` & `summitRegisterCard(cardDef, { category, title, description })`.
-  - Prune `Jo`, `Il`, `ds`, `ZC`, `im`, `Pl` to whitelist `['clock','bookmarks','recent','favorites','links','commands','text','embed','daily','search','stats','leaf']` plus `'summit'` category at index 0.
-  - Register custom mountain SVG icon `'summit-desk'`, override `En.prototype.getIcon` / `bs.prototype.brandIconId`, rewrite `ua` strings (`Carrot Home` → `SummitDesk`), and override `bs.prototype.loadSettings` so first run writes deep-copied `defaults.json` with zero sample files.
-- Implement `scripts/install-to-vault.cjs` exporting `installToVault({ vaultDir, sourceDir, symlink })` when required and running CLI when `require.main === module`.
-- Update `scripts/build-runtime.cjs` and `scripts/verify-release.cjs` for SummitDesk module list and assertions, update `tests/helpers/runtime-host.cjs` and retained tests (`backup-reliability`, `workbench-refresh`) to remove dropped top-area/sticky/reading assumptions, and remove the now-redundant `carrot-home-2.2.3/` folder once `build` + `verify` + tests pass.
+- Consult `docs/dev/home-base-hooks.md` (do NOT read `src/home-base.js` in full).
+- In `src/summit-brand-and-slim.js`: hide unused built-in cards from card picker (`Il`, `ds`, `ZC`, `Pl`) ONLY — keep `ls` and `Jo` intact so `backup-reliability.js` stays backward-compatible. Add `'summit'` category at index 0 of `Il`.
+- In `scripts/build-runtime.cjs`: concatenate JS modules → `main.js`, AND concatenate `src/styles/base.css` + `src/styles/summit.css` → `styles.css`.
+- Implement `scripts/install-to-vault.cjs` and update `scripts/verify-release.cjs`.
 
-- [ ] **Step 4: Build, verify, and run tests**
+- [ ] **Step 3: Build, verify, and run tests**
 
 Run: `node scripts/build-runtime.cjs && node --check main.js && node scripts/verify-release.cjs && node --test tests/*.test.cjs`
-Expected: All builds, release checks, and tests PASS (`fail 0`). Remove `carrot-home-2.2.3/` after confirming clean pass.
+Expected: PASS (`fail 0`).
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add -A
-git commit -m "chore: migrate carrot-home baseline to SummitDesk root and slim core"
+git commit -m "feat: slim SummitDesk core, split CSS build, and add vault installer"
 ```
 
 ---
 
-### Task 2: Local Credential Store & Anti-Leak Guards
+### Task 2: Local Credential Store & Anti-Leak Guards `[执行档 / Hydrogen]`
 
 **Files:**
 - Create: `src/feishu-credentials.js`
@@ -182,7 +198,7 @@ git commit -m "feat: add local 0600 Feishu credential store and OneDrive anti-le
 
 ---
 
-### Task 3: Feishu OAuth v2 Localhost Callback, Manual Fallback & Single-Flight Refresh
+### Task 3: Feishu OAuth v2 Localhost Callback, Manual Fallback & Single-Flight Refresh `[高档 / Neon]`
 
 **Files:**
 - Create: `src/feishu-auth.js`
@@ -236,7 +252,7 @@ git commit -m "feat: add Feishu OAuth v2 localhost callback, manual fallback, an
 
 ---
 
-### Task 4: Feishu API Client (Calendar v4 & Task v2 with `UNCERTAIN_WRITE`)
+### Task 4: Feishu API Client (Calendar v4 & Task v2 with `UNCERTAIN_WRITE`) `[高档 / Neon]`
 
 **Files:**
 - Create: `src/feishu-api.js`
@@ -293,7 +309,7 @@ git commit -m "feat: add Feishu Calendar v4 and Task v2 API client with UNCERTAI
 
 ---
 
-### Task 5: Feishu Tasks Pure Logic Core
+### Task 5: Feishu Tasks Pure Logic Core `[执行档 / Hydrogen]`
 
 **Files:**
 - Create: `src/feishu-tasks-core.js`
@@ -347,7 +363,7 @@ git commit -m "feat: add Feishu tasks normalization, quick focus, dual kanban, a
 
 ---
 
-### Task 6: Feishu Calendar & Tasks Cards + 60s On-Focus Refresh
+### Task 6: Feishu Calendar & Tasks Cards + 60s On-Focus Refresh `[高档 / Neon]`
 
 **Files:**
 - Create: `src/feishu-calendar-card.js`, `src/feishu-tasks-card.js`
@@ -397,7 +413,7 @@ git commit -m "feat: add Feishu Calendar and Feishu Tasks cards with 60s focus r
 
 ---
 
-### Task 7: Obsidian Wiki/LLM Contract Core & Template Generators
+### Task 7: Obsidian Wiki/LLM Contract Core & Template Generators `[执行档 / Hydrogen]`
 
 **Files:**
 - Create: `src/wiki-contract-core.js`
@@ -452,7 +468,7 @@ git commit -m "feat: add Obsidian Wiki/LLM contract core scanner and template ge
 
 ---
 
-### Task 8: Knowledge Base Scaffolding Commands & Modals
+### Task 8: Knowledge Base Scaffolding Commands & Modals `[执行档 / Hydrogen]`
 
 **Files:**
 - Create: `src/wiki-scaffold.js`
@@ -502,7 +518,7 @@ git commit -m "feat: add 4 knowledge base contract scaffolding commands and moda
 
 ---
 
-### Task 9: Department Projects & Department Recent Updates Cards
+### Task 9: Department Projects & Department Recent Updates Cards `[高档 / Neon]`
 
 **Files:**
 - Create: `src/dept-projects-card.js`, `src/dept-recent-card.js`
@@ -548,11 +564,11 @@ git commit -m "feat: add Department Projects and Department Recent Updates cards
 
 ---
 
-### Task 10: SummitDesk Settings Pages (`feishu` & `wiki`) & Scoped `.sd-*` Styles
+### Task 10: SummitDesk Settings Pages (`feishu` & `wiki`) & Scoped `.sd-*` Styles `[执行档 / Hydrogen]`
 
 **Files:**
 - Create: `src/summit-settings.js`
-- Modify: `styles.css` (remove `.cta-*` top-area rules, add scoped `.sd-*` styles), `scripts/build-runtime.cjs`
+- Modify: `src/styles/summit.css` (add scoped `.sd-*` styles; keep `src/styles/base.css` untouched, concatenated into `styles.css` by `scripts/build-runtime.cjs`), `scripts/build-runtime.cjs`
 - Test: `tests/summit-settings.test.cjs`
 
 **Interfaces:**
@@ -594,7 +610,7 @@ git commit -m "feat: add SummitDesk Feishu and Wiki settings tabs and scoped .sd
 
 ---
 
-### Task 11: End-to-End `jsdom` Runtime Verification & Final Docs Sync
+### Task 11: End-to-End `jsdom` Runtime Verification & Final Docs Sync `[执行档 / Hydrogen；收尾审查用最强模型]`
 
 **Files:**
 - Create: `tests/summit-runtime-e2e.test.cjs`

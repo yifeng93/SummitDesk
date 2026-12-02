@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Generated runtime bundles: exclude from git diff and review packages
+main.js -diff linguist-generated=true
+styles.css -diff linguist-generated=true
