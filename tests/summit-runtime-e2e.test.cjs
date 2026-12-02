@@ -89,10 +89,13 @@ test('wiki scaffolding commands create contract files, department dashboard, and
   withTempCredsEnv(t);
   const rt = await openRuntime(t);
 
-  // Initialize contract
+  // Initialize contract (model-agnostic entrypoints + _wiki/index.md)
   const initRes = await rt.plugin.wikiScaffold.initWikiContract();
+  assert.ok(initRes.created.includes('AGENTS.md'));
+  assert.ok(initRes.created.includes('GEMINI.md'));
   assert.ok(initRes.created.includes('_wiki/CONVENTIONS.md'));
   assert.ok(initRes.created.includes('CLAUDE.md'));
+  assert.ok(initRes.created.includes('_wiki/index.md'));
 
   // Create department with dashboard
   const deptRes = await rt.plugin.wikiScaffold.createDepartmentWithDashboard('社群部门');
@@ -102,10 +105,11 @@ test('wiki scaffolding commands create contract files, department dashboard, and
   const overview = await rt.plugin.wikiScaffold.createProject({
     department: '社群部门',
     project: '会员成长',
+    projectKind: 'direction',
     status: '进行中',
     summary: '搭建成长体系'
   });
-  overview.cache = { frontmatter: { type: 'project_overview', department: '社群部门', project: '会员成长', status: '进行中', summary: '搭建成长体系', updated: '2026-12-02' } };
+  overview.cache = { frontmatter: { type: 'project_overview', project_kind: 'direction', department: '社群部门', project: '会员成长', status: '进行中', summary: '搭建成长体系', updated: '2026-12-02' } };
 
   const note = await rt.plugin.wikiScaffold.createKnowledgeNote({
     department: '社群部门',

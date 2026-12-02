@@ -1696,8 +1696,97 @@ function carrotWorkbenchCore() {
     const title = view.contentEl?.querySelector('.hearth-title');
     if (title) title.classList.toggle('carrot-title-protected', core.protectTitle(view.plugin.settings, Io(view.plugin.settings)));
   };
+  const applyCompactTopbar = view => {
+    const root = view?.contentEl;
+    if (!root || typeof root.querySelector !== 'function' || !root.classList) return;
+    if (view.arrangeMode || root.classList.contains('hearth-mobile-only')) {
+      root.classList.remove('sd-topbar-enabled');
+      return;
+    }
+    const inner = root.querySelector('.hearth-inner');
+    if (!inner || typeof root.ownerDocument?.createElement !== 'function') return;
+
+    const existingTopbar = inner.querySelector('.sd-topbar');
+    if (existingTopbar) existingTopbar.remove();
+
+    const doc = root.ownerDocument;
+    root.classList.add('sd-topbar-enabled');
+
+    const topbar = doc.createElement('div');
+    topbar.className = 'sd-topbar';
+    const leftZone = doc.createElement('div');
+    leftZone.className = 'sd-topbar-left';
+    const centerZone = doc.createElement('div');
+    centerZone.className = 'sd-topbar-center';
+    const rightZone = doc.createElement('div');
+    rightZone.className = 'sd-topbar-right';
+    topbar.append(leftZone, centerZone, rightZone);
+
+    // 1. Left: move dashboard switcher & label buttons with dashboard names
+    const switcherZone = inner.querySelector('.hearth-dash-switcher-zone');
+    const dashboards = Array.isArray(view.plugin?.settings?.dashboards) ? view.plugin.settings.dashboards : [];
+    if (switcherZone) {
+      const btns = switcherZone.querySelectorAll('.hearth-dash-btn');
+      btns.forEach((btn, idx) => {
+        const dashName = String(dashboards[idx]?.name || btn.getAttribute?.('aria-label') || btn.textContent || `${idx + 1}`).trim();
+        const svg = btn.querySelector?.('svg');
+        const nextNodes = [];
+        if (svg) nextNodes.push(svg);
+        const label = doc.createElement('span');
+        label.className = 'sd-dash-btn-label';
+        label.textContent = dashName;
+        nextNodes.push(label);
+        if (typeof btn.replaceChildren === 'function') btn.replaceChildren(...nextNodes);
+        else {
+          btn.textContent = '';
+          nextNodes.forEach(n => btn.append(n));
+        }
+      });
+      leftZone.append(switcherZone);
+    }
+
+    // 2. Center: move search wrapper & collapse empty header shell
+    const header = inner.querySelector('.hearth-header');
+    const searchWrap = header?.querySelector('.hearth-search-wrap') || inner.querySelector('.hearth-search-wrap');
+    if (searchWrap) {
+      const input = searchWrap.querySelector('.hearth-search-input');
+      if (input && !String(view.plugin?.settings?.searchPlaceholder || '').trim()) {
+        input.placeholder = '搜索仓库，输入 > 执行命令…';
+      }
+      centerZone.append(searchWrap);
+    }
+    if (header) {
+      const hasTitle = Boolean(header.querySelector('.hearth-title'));
+      const hasOtherChildren = header.children && header.children.length > 0;
+      if (!hasTitle && !hasOtherChildren) {
+        header.classList.add('sd-header-collapsed');
+      }
+    }
+
+    // 3. Right: subtle wordmark + arrange button
+    const brand = doc.createElement('span');
+    brand.className = 'sd-brand-mark';
+    brand.textContent = 'SummitDesk';
+    rightZone.append(brand);
+
+    const arrangeZone = inner.querySelector('.hearth-arrange-zone');
+    if (arrangeZone) {
+      const oldToolbar = arrangeZone.parentElement;
+      rightZone.append(arrangeZone);
+      if (oldToolbar?.classList?.contains('hearth-toolbar') && (!oldToolbar.children || oldToolbar.children.length === 0)) {
+        oldToolbar.classList.add('sd-toolbar-collapsed');
+      }
+    }
+
+    inner.prepend(topbar);
+  };
   const previousRender = En.prototype.render;
-  En.prototype.render = function (...args) { const result = previousRender.apply(this, args); applyTitle(this); return result; };
+  En.prototype.render = function (...args) {
+    const result = previousRender.apply(this, args);
+    applyTitle(this);
+    applyCompactTopbar(this);
+    return result;
+  };
   bs.prototype.maybeRefreshOnFocus = function (leaf) {
     if (!(leaf?.view instanceof En)) return;
     this.seenActiveHomeLeaves?.add(leaf);
@@ -2179,7 +2268,7 @@ function carrotHomeBindTooltips(root) {
 
 /* SummitDesk branding, card picker pruning, zero-sample bootstrap, and card registration helper. */
 ;(() => {
-  const SUMMIT_DEFAULTS = {"title":"SummitDesk","showTitle":true,"logo":"","logoIcon":"","tabIcon":"","themeColorTarget":"none","showSearch":true,"searchPlaceholder":"","showNewNoteButton":false,"newNoteButtonMode":"newNote","searchContents":true,"searchEngine":"builtin","backgroundKind":"default","backgroundValue":"","backgroundOpacity":0.35,"backgroundBlur":2,"backgroundLayout":"full","bannerHeight":220,"bannerFade":true,"bannerFullWidth":false,"openOnStartup":true,"replaceNewTabs":true,"focusSearchOnOpen":false,"liveRefresh":false,"mobileSearchOnly":false,"showMobileActionBar":false,"mobileActionButtons":[],"disableExternalCalls":false,"openIn":"tab","openInOverrides":{"link":"default","search":"default","card":"default","newNote":"default"},"openFromOutside":"same","lowPower":false,"lowPowerBackgroundColor":"#4a4459","compact":false,"arrangeButtonVisibility":"always","dashboardSwitcherVisibility":"always","cardOpacity":0.5,"cardBlur":7,"cardRadius":14,"cardBorderWidth":1,"hiddenFilters":["bases","presentations","3d","spreadsheets"],"dashboards":[{"id":"dash-summit-daily","name":"日常工作台","cards":[{"kind":"clock","title":"","x":0,"y":0,"w":3,"h":2,"id":"card-sd-clock","fx":0,"fw":0.27,"fy":0,"fh":108,"clock":{"mode":"digital","hourFormat":"24"},"commands":[]},{"kind":"feishu-calendar","title":"飞书日历","x":0,"y":2,"w":3,"h":4,"id":"card-sd-feishu-calendar","fx":0,"fw":0.27,"fy":120,"fh":304,"feishuCalendar":{"view":"today"}},{"kind":"recent","title":"最近打开","count":8,"x":0,"y":6,"w":3,"h":3,"id":"card-sd-recent","fx":0,"fw":0.27,"fy":436,"fh":204},{"kind":"feishu-tasks","title":"飞书任务","x":3,"y":0,"w":9,"h":9,"id":"card-sd-feishu-tasks","fx":0.285,"fw":0.715,"fy":0,"fh":640,"feishuTasks":{"viewMode":"agenda","focus":"all","tasklistGuid":"","completedLimit":5}}],"fitToPage":false},{"id":"dash-summit-approval","name":"审批中心","cards":[{"kind":"wiki-approval","title":"知识库入库审批中心","x":0,"y":0,"w":12,"h":9,"id":"card-sd-wiki-approval","fx":0,"fw":1,"fy":0,"fh":680,"wikiApproval":{}}],"fitToPage":false}],"activeDashboardId":"dash-summit-daily","pinnedCards":[],"gridColumns":12,"rowHeight":92,"favorites":[],"fitToPage":false,"customFileIcons":true,"iconizeIconProperty":"icon","maxWidth":1600,"lastSeenVersion":"0.1.0","setupStatus":"done","homeToolbarActions":[],"headerReadability":"none"};
+  const SUMMIT_DEFAULTS = {"title":"SummitDesk","showTitle":false,"logo":"","logoIcon":"","tabIcon":"","themeColorTarget":"none","showSearch":true,"searchPlaceholder":"","showNewNoteButton":false,"newNoteButtonMode":"newNote","searchContents":true,"searchEngine":"builtin","backgroundKind":"default","backgroundValue":"","backgroundOpacity":0.35,"backgroundBlur":2,"backgroundLayout":"full","bannerHeight":220,"bannerFade":true,"bannerFullWidth":false,"openOnStartup":true,"replaceNewTabs":true,"focusSearchOnOpen":false,"liveRefresh":false,"mobileSearchOnly":false,"showMobileActionBar":false,"mobileActionButtons":[],"disableExternalCalls":false,"openIn":"tab","openInOverrides":{"link":"default","search":"default","card":"default","newNote":"default"},"openFromOutside":"same","lowPower":false,"lowPowerBackgroundColor":"#4a4459","compact":true,"arrangeButtonVisibility":"always","dashboardSwitcherVisibility":"always","cardOpacity":0.5,"cardBlur":7,"cardRadius":14,"cardBorderWidth":1,"hiddenFilters":["bases","presentations","3d","spreadsheets"],"dashboards":[{"id":"dash-summit-daily","name":"日常工作台","cards":[{"kind":"clock","title":"","x":0,"y":0,"w":3,"h":2,"id":"card-sd-clock","fx":0,"fw":0.27,"fy":0,"fh":108,"clock":{"mode":"digital","hourFormat":"24"},"commands":[]},{"kind":"feishu-calendar","title":"飞书日历","x":0,"y":2,"w":3,"h":4,"id":"card-sd-feishu-calendar","fx":0,"fw":0.27,"fy":120,"fh":304,"feishuCalendar":{"view":"today"}},{"kind":"recent","title":"最近打开","count":8,"x":0,"y":6,"w":3,"h":3,"id":"card-sd-recent","fx":0,"fw":0.27,"fy":436,"fh":204},{"kind":"feishu-tasks","title":"飞书任务","x":3,"y":0,"w":9,"h":9,"id":"card-sd-feishu-tasks","fx":0.285,"fw":0.715,"fy":0,"fh":640,"feishuTasks":{"viewMode":"agenda","focus":"all","tasklistGuid":"","completedLimit":5}}],"fitToPage":false},{"id":"dash-summit-approval","name":"审批中心","cards":[{"kind":"wiki-approval","title":"知识库入库审批中心","x":0,"y":0,"w":12,"h":9,"id":"card-sd-wiki-approval","fx":0,"fw":1,"fy":0,"fh":760,"wikiApproval":{}}],"fitToPage":true}],"activeDashboardId":"dash-summit-daily","pinnedCards":[],"gridColumns":12,"rowHeight":92,"favorites":[],"fitToPage":false,"customFileIcons":true,"iconizeIconProperty":"icon","maxWidth":1600,"lastSeenVersion":"0.1.0","setupStatus":"done","homeToolbarActions":[],"headerReadability":"none"};
   const SUMMIT_ICON_ID = 'summit-desk';
   const SUMMIT_ICON_SVG = '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 76 L38 30 L56 58 L70 40 L88 76 Z"/><path d="M8 84 H92"/><path d="M38 30 L45 41 L52 35"/></svg>';
   const KEEP_TEMPLATE_IDS = new Set([
@@ -4261,6 +4350,12 @@ function ensureSummitFeishuServices(plugin) {
 /* Pure Obsidian Wiki/LLM knowledge-base contract scanner, sorters, and Markdown/YAML generators. */
 const WIKI_EXCLUDED_DIRS = ['_收件箱', '_待审批', '_原始归档', '_wiki', '.obsidian'];
 const PROJECT_STATUS_ORDER = ['进行中', '筹备中', '暂停', '已归档'];
+const PROJECT_KINDS = ['direction', 'initiative', 'asset'];
+const PROJECT_KIND_LABELS = {
+  direction: '长期主题',
+  initiative: '活动/项目',
+  asset: '可复用模块'
+};
 const KNOWLEDGE_TYPES = ['object', 'case', 'topic', 'decision', 'log', 'thought'];
 const VALIDITY_STATES = ['current', 'superseded', 'invalid'];
 const PROJECT_ATTACHMENT_EXTS = ['jpg', 'jpeg', 'png', 'pdf', 'txt'];
@@ -4281,6 +4376,21 @@ function createWikiContractCore() {
 
   function normalizeFolder(folder) {
     return String(folder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  }
+
+  function normalizeProjectKind(raw) {
+    const clean = safeStr(raw).toLowerCase();
+    return PROJECT_KINDS.includes(clean) ? clean : 'initiative';
+  }
+
+  function normalizeStringArray(val) {
+    if (Array.isArray(val)) {
+      return val.map(v => safeStr(v)).filter(Boolean);
+    }
+    if (typeof val === 'string') {
+      return val.split(/[\n,，]+/).map(v => v.trim()).filter(Boolean);
+    }
+    return [];
   }
 
   function isExcludedPath(filePath) {
@@ -4436,6 +4546,8 @@ function createWikiContractCore() {
         .sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name, 'zh-CN'));
 
       const unlinkedAttachments = attachments.filter(att => !isAttachmentLinked(att, overview));
+      const projectKind = normalizeProjectKind(fm.project_kind);
+      const usedModules = normalizeStringArray(fm.used_modules);
 
       return {
         file: overview,
@@ -4443,6 +4555,8 @@ function createWikiContractCore() {
         projectDir,
         department: safeStr(fm.department) || dept,
         project: projectName,
+        projectKind,
+        usedModules,
         status,
         pinned: fm.pinned === true,
         summary: safeStr(fm.summary),
@@ -4519,30 +4633,39 @@ function createWikiContractCore() {
   }
 
   function buildConventionsMarkdown() {
-    return `# 知识库规范（Wiki & LLM 契约）
+    return `# 知识库规范（LLM Wiki 2.0 模型无关契约）
 
-> 本文件由 SummitDesk 初始化生成，定义知识库的目录边界、Frontmatter 元数据契约、项目附件规则与 Claudian 审批入库协议。
+> 本文件由 SummitDesk 初始化/升级维护，定义知识库的目录边界、三类项目模型、活动→模块双向沉淀规范、全局目录 \`_wiki/index.md\` 与标准化审批入库协议。**任何大模型（Claude / Gemini / Codex / 本地模型）接入本库均须遵守本契约。**
 
-## 1. 目录边界与排除规则
+## 1. 目录边界与系统文件
 
-- \`_收件箱/\`：日常口述逐字稿、会议速记与碎片纯文字素材（\`.md\`/\`.txt\`），等待 Claudian 编译。
-- \`_待审批/\`：Claudian 生成的结构化 JSON 审批提案（\`<proposal_id>.json\`），由 SummitDesk「审批中心」渲染 Diff 与入库。**审批通过或拒绝后立即删除临时 JSON，并在 \`_wiki/log.md\` 记录归档。**
+- \`AGENTS.md\`：全库模型无关标准入口（\`CLAUDE.md\` / \`GEMINI.md\` 为其轻指针）。
+- \`_wiki/index.md\`：**全局总目录地图**（由 SummitDesk 在新建、同步附件与审批入库时确定性自动重建；任何大模型问答或编译前必须先读此目录）。
+- \`_wiki/CONVENTIONS.md\` & \`_wiki/log.md\`：本契约规范与倒序操作日志。
+- \`_收件箱/\`：日常口述逐字稿、会议速记与碎片纯文字素材（\`.md\`/\`.txt\`），等待大模型编译。
+- \`_待审批/\`：大模型生成的结构化 JSON 审批提案（\`<proposal_id>.json\`），由 SummitDesk「审批中心」渲染 Diff 与入库。**审批通过或拒绝后立即删除临时 JSON，并在 \`_wiki/log.md\` 记录归档。**
 - \`_原始归档/\`：已审批入库的原始 \`_收件箱/\` 素材归档处（被拒绝且选择归档的进入 \`_原始归档/已拒绝/\`）。
-- \`_wiki/\`：存放本规范 \`CONVENTIONS.md\` 与倒序操作日志 \`log.md\`。
 - \`.obsidian/\`：Obsidian 插件与工作区配置目录。
-- 以上 5 个系统目录以及任何 \`review_status: draft\` 笔记均不进入业务项目扫描。
+- 以上系统目录以及任何 \`review_status: draft\` 笔记均不进入业务项目扫描。
 
-## 2. 项目总览页与附件约定（\`type: project_overview\`）
+## 2. 三类项目模型（\`project_kind\`）与附件约定
 
-根目录直接按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下按项目建子目录，总览页默认命名为 \`<部门>/<项目>/_项目总览.md\`（支持自定义文件名，只要保留 \`type: project_overview\`）：
+根目录按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下保持两级扁平结构 \`<部门>/<项目>/_项目总览.md\`，通过 Frontmatter 中的 \`project_kind\` 区分三种形态（缺失时默认视为 \`initiative\`）：
+
+1. \`direction\`（**长期主题**）：如「社群整体发展与思考」「组织AI工具链与知识库演进规划」，承载长期命题、策略思考与年度决策。
+2. \`initiative\`（**活动/交付项目**）：如「2026春季校友沙龙」，承载具体方案、预算结算、学员反馈、附件及 \`used_modules\`（双链引用所复用的模块）。
+3. \`asset\`（**可复用模块/资产**）：如「模块-破冰工作坊」，承载标准执行要点与 **\`## 历次活动应用记录表\`**；部门专属模块放本部门，跨部门通用资产放 \`可复用资产/\`。
 
 \`\`\`yaml
 ---
 type: project_overview
+project_kind: initiative # direction | initiative | asset
 department: "社群"
-project: "会员成长体系"
+project: "2026春季校友沙龙"
 status: 进行中 # 进行中 | 筹备中 | 暂停 | 已归档
 pinned: false
+used_modules:
+  - "[[模块-破冰工作坊]]"
 summary: "一句话说明项目目标"
 progress: "当前阶段进展"
 next_step: "下一步行动"
@@ -4552,7 +4675,7 @@ updated: 2026-12-02
 
 - **项目附件（\`附件/\`）**：人工放入 \`<部门>/<项目>/附件/\` 的 \`.jpg\` / \`.png\` / \`.pdf\` / \`.txt\` 文件，须在 \`_项目总览.md\` 的 \`## 项目附件\` 小节与相关知识页中用 \`[[附件名.ext]]\` 建立双链。SummitDesk 部门卡片会自动检测未关联附件并提供一键同步。
 
-## 3. 知识页分类与时效性（\`validity\`）
+## 3. 知识页分类、时效性（\`validity\`）与双向沉淀原则
 
 具体知识页存放在所属项目目录下，遵循**单一主归属原则**（跨项目关联通过 \`[[双链]]\` 表达）：
 
@@ -4561,21 +4684,22 @@ updated: 2026-12-02
   - \`current\`：当前有效（默认）
   - \`superseded\`：已被新结论/新方案替代（不删档，正文标注替代去向）
   - \`invalid\`：已失效/作废
+- **活动→模块双向复利沉淀原则**：每当处理包含活动学员反馈或执行复盘的素材时，大模型必须在**同一份审批提案**中同时生成多个联动 \`actions\`：既更新该活动项目（\`initiative\`）下的反馈/复盘页，又向对应 \`asset\` 模块总览页的 \`## 历次活动应用记录表\` 追加一行历史效果记录。
 
 \`\`\`yaml
 ---
 type: decision
 department: "社群"
-project: "会员成长体系"
+project: "2026春季校友沙龙"
 validity: current
 summary: "一句话概括结论"
 updated: 2026-12-02
 ---
 \`\`\`
 
-## 4. Claudian 审批提案 JSON 协议（\`_待审批/<proposal_id>.json\`）
+## 4. 标准化审批提案 JSON 协议（\`_待审批/<proposal_id>.json\`）
 
-当用户对 Claudian 说 **「处理新信息」** 时，Claudian 读取 \`_收件箱/\` 尚未生成提案的素材，结合既有正式知识页内容，在 \`_待审批/\` 下写入 JSON 提案（**严禁直接修改正式知识页或移动 \`_收件箱/\` 原件**）：
+当用户对任意大模型发出 **「处理新信息」** 口令时，模型先阅读 \`_wiki/index.md\`，再读取 \`_收件箱/\` 尚未生成提案的素材，在 \`_待审批/\` 下写入 JSON 提案（**严禁直接修改正式知识页或移动 \`_收件箱/\` 原件**）：
 
 \`\`\`json
 {
@@ -4604,30 +4728,64 @@ updated: 2026-12-02
 }
 \`\`\`
 
-当用户在 SummitDesk 点击「打回重编」并对 Claudian 说 **「按批注重编」** 时，Claudian 读取 \`status: "needs_rewrite"\` 的 JSON 中的 \`feedback_history\`，修订 \`actions\`、递增 \`revision\` 并把 \`status\` 改回 \`"pending"\`。
+当用户在 SummitDesk 点击「打回重编」并下达 **「按批注重编」** 时，大模型读取 \`status: "needs_rewrite"\` 的 JSON 中的 \`feedback_history\`，修订 \`actions\`、刷新 \`original_sha256\`、递增 \`revision\` 并把 \`status\` 改回 \`"pending"\`。
+
+## 5. 知识库体检（Lint）规范
+
+当用户发出 **「知识库体检」** 口令时，大模型结合 \`_wiki/index.md\` 执行只读健康审计并向用户输出体检报告（如需修复则生成 \`_待审批/*.json\`）：
+1. 检查 \`_wiki/index.md\` 中标注「未挂链 N 个」的项目附件与孤立文档；
+2. 检查 \`initiative\` 的 \`used_modules\` 是否都能在全库 \`asset\` 模块中找到，并核对对应模块 \`## 历次活动应用记录表\` 是否遗漏该次活动效果沉淀；
+3. 检查同主题笔记是否存在未标 \`superseded\` 的口径冲突、或断链 \`[[...]]\`。
+`;
+  }
+
+  function buildAgentsMd() {
+    return `# AGENTS.md — 跨模型知识库标准工作入口
+
+本知识库遵循 **LLM Wiki 2.0** 模型无关契约。无论你使用 Claude、Gemini、Codex、Cursor 还是本地开源 Agent，开始任何任务前请按以下顺序先读取上下文：
+1. \`@_wiki/CONVENTIONS.md\`（目录边界、三类项目 \`project_kind\`、YAML 与 JSON 协议）
+2. \`@_wiki/index.md\`（全库项目总目录与跨部门可复用模块速查表）
+
+## 一、日常检索与问答规则
+1. **先查地图再精读**：优先依据 \`_wiki/index.md\` 定位相关部门/项目/可复用模块与 \`validity: current\` 现行知识页，不盲目全库扫描，也不引用 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\`、\`_wiki/\` 或 \`review_status: draft\`。
+2. **区分三类项目语义**：\`direction\`（长期主题/发展思考）、\`initiative\`（具体活动/交付，关注方案/预算/反馈/\`used_modules\`）、\`asset\`（可复用模块，关注标准要点与 \`## 历次活动应用记录表\`）。
+3. **感知项目附件**：回答项目细节时结合 \`_项目总览.md\` 的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时使用 \`[[文件名.ext]]\` 双链。
+4. **单一真源**：飞书日历与任务在 SummitDesk 工作台直连管理，不批量转存为笔记。
+
+## 二、收到「处理新信息」口令时（Inbox → 审批提案）
+1. 检查 \`_收件箱/\` 中尚无对应 \`_待审批/*.json\` 的 \`.md\` / \`.txt\` 文件。
+2. 结合 \`_wiki/index.md\`、所属项目 \`_项目总览.md\` 与相关正式页判断归属与口径冲突；若新信息推翻旧结论/预算/评级，填写 \`conflict_warning\`。
+3. **双向复利沉淀**：若素材涉及某次活动（\`initiative\`）的学员反馈或执行复盘，须在同一份提案 \`actions\` 中**同步更新活动反馈页与所用模块（\`asset\`）的 \`## 历次活动应用记录表\`**。
+4. 只写 \`_待审批/prop-YYYYMMDD-<slug>.json\`（\`UPDATE\` 必须计算 \`original_sha256\`），**严禁直接修改正式目录或移动 \`_收件箱/\` 原件**。
+
+## 三、收到「按批注重编」口令时
+1. 扫描 \`_待审批/*.json\` 中 \`status === "needs_rewrite"\` 的提案。
+2. 按 \`feedback_history\` 最新批注修订 \`actions\`、刷新 \`original_sha256\`、递增 \`revision\` 并将 \`status\` 改回 \`"pending"\`。
+
+## 四、收到「知识库体检」口令时
+1. 对照 \`_wiki/CONVENTIONS.md\` 第 5 节执行断链、未挂链附件、\`used_modules\` 漏记反馈表、以及未标 \`superseded\` 口径冲突审计，并输出修复建议（必要时生成 \`_待审批/\` 提案）。
 `;
   }
 
   function buildClaudeMd() {
-    return `# CLAUDE.md — SummitDesk 知识库协作与入库指令
+    return `# CLAUDE.md — Claude 接入指针
 
-请在进行知识检索、问答、整理或生成审批提案前，先读取并严格遵循 \`@_wiki/CONVENTIONS.md\`。
+请在进行问答或整理前先读取并严格遵循 \`@AGENTS.md\`、\`@_wiki/CONVENTIONS.md\` 与 \`@_wiki/index.md\`。
 
-## 一、日常检索与问答规则
-1. **忽略中间区与草稿**：默认忽略 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\`、\`_wiki/\` 以及 \`review_status: draft\` 的笔记。
-2. **优先权威现行页**：优先引用 \`validity: current\`（或未标失效）的知识页，避免把 \`superseded\` / \`invalid\` 的旧结论当作当前规范。
-3. **感知项目附件**：回答某项目问题时，请查看其 \`_项目总览.md\` 的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时务必使用 \`[[文件名.ext]]\` 双链。
-4. **单一真源**：飞书日历与任务在 SummitDesk 工作台内直连管理，不把飞书任务批量写成 Markdown 笔记。
+- **日常问答**：先查 \`_wiki/index.md\`，优先引用 \`validity: current\` 页面并忽略 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\` 与草稿。
+- **「处理新信息」**：编译 \`_收件箱/\` 到 \`_待审批/prop-*.json\`（附带活动/模块双向更新，严禁越权改正式笔记）。
+- **「按批注重编」 / 「知识库体检」**：均按 \`@AGENTS.md\` 第 3、4 节规范执行。
+`;
+  }
 
-## 二、收到「处理新信息」口令时（Inbox → 审批提案）
-1. 检查 \`_收件箱/\` 中所有尚无对应 \`_待审批/*.json\` 的 \`.md\` / \`.txt\` 文件。
-2. 结合各项目 \`_项目总览.md\` 与相关正式文档判断归属与冲突（如新信息推翻了原有预算、供应商评级或 SOP，必须填写醒目的 \`conflict_warning\`）。
-3. 为每份素材在 \`_待审批/\` 下生成 \`prop-YYYYMMDD-<slug>.json\`（严格遵循 \`@_wiki/CONVENTIONS.md\` 第 4 节 JSON 结构，\`UPDATE\` 动作务必计算目标文件当前 \`original_sha256\`）。
-4. **严禁越权落库**：只写 \`_待审批/*.json\`，绝不直接改写正式目录文件或移动 \`_收件箱/\` 原件（这些动作由用户在 SummitDesk「审批中心」点击确认后执行）。
+  function buildGeminiMd() {
+    return `# GEMINI.md — Gemini 接入指针
 
-## 三、收到「按批注重编」口令时
-1. 扫描 \`_待审批/*.json\` 中 \`status === "needs_rewrite"\` 的提案。
-2. 严格按 \`feedback_history\` 中最新批注重写 \`actions\`（\`CREATE\` / \`UPDATE\`），刷新 \`original_sha256\`、递增 \`revision\`，并将 \`status\` 改回 \`"pending"\`。
+请在进行问答或整理前先读取并严格遵循 \`@AGENTS.md\`、\`@_wiki/CONVENTIONS.md\` 与 \`@_wiki/index.md\`。
+
+- **日常问答**：先查 \`_wiki/index.md\`，优先引用 \`validity: current\` 页面并忽略 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\` 与草稿。
+- **「处理新信息」**：编译 \`_收件箱/\` 到 \`_待审批/prop-*.json\`（附带活动/模块双向更新，严禁越权改正式笔记）。
+- **「按批注重编」 / 「知识库体检」**：均按 \`@AGENTS.md\` 第 3、4 节规范执行。
 `;
   }
 
@@ -4642,35 +4800,170 @@ updated: 2026-12-02
   function buildProjectOverviewMarkdown({
     department,
     project,
+    projectKind = 'initiative',
     status = '进行中',
     summary = '',
     progress = '',
     nextStep = '',
+    usedModules = [],
     updated = formatLocalDate()
   }) {
     const safeStatus = PROJECT_STATUS_ORDER.includes(status) ? status : '进行中';
+    const safeKind = normalizeProjectKind(projectKind);
+    const modules = normalizeStringArray(usedModules);
+    const modulesYaml = (safeKind === 'initiative' || modules.length > 0)
+      ? (modules.length
+        ? `\nused_modules:\n${modules.map(m => `  - ${yamlQuote(m)}`).join('\n')}`
+        : '\nused_modules: []')
+      : '';
+    const title = String(project || '').replace(/[\r\n]/g, ' ').trim();
+    const introBlock = summary ? `${summary}\n\n` : '';
+
+    let body = '';
+    if (safeKind === 'direction') {
+      body = `## 核心命题与长期脉络\n\n${introBlock}## 核心知识页\n\n## 项目附件\n\n`;
+    } else if (safeKind === 'asset') {
+      body = `## 模块定位与适用场景\n\n${introBlock}## 标准执行要点\n\n## 历次活动应用记录表\n\n| 活动 | 日期 | 规模 | 反馈与效果 | 翻车点与改进 |\n| --- | --- | --- | --- | --- |\n\n## 核心知识页\n\n## 项目附件\n\n`;
+    } else {
+      const moduleLines = modules.length ? `${modules.map(m => `- ${m}`).join('\n')}\n\n` : '';
+      body = `## 项目背景与目标\n\n${introBlock}## 复用模块与关联资产\n\n${moduleLines}## 关键数据与反馈沉淀\n\n## 核心知识页\n\n## 项目附件\n\n`;
+    }
+
     return `---
 type: project_overview
+project_kind: ${safeKind}
 department: ${yamlQuote(department)}
 project: ${yamlQuote(project)}
 status: ${safeStatus}
-pinned: false
+pinned: false${modulesYaml}
 summary: ${yamlQuote(summary)}
 progress: ${yamlQuote(progress)}
 next_step: ${yamlQuote(nextStep)}
 updated: ${yamlQuote(updated)}
 ---
 
-# ${String(project || '').replace(/[\r\n]/g, ' ').trim()}
+# ${title}
 
-## 项目背景与目标
+${body}`;
+  }
 
-${summary ? summary + '\n' : ''}
-## 核心知识页
+  function escapeCell(text) {
+    return String(text || '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').trim() || '—';
+  }
 
-## 项目附件
+  function buildWikiIndexMarkdown(files, { generatedAt = formatLocalDate() } = {}) {
+    const list = Array.isArray(files) ? files : [];
+    const activeFiles = list.filter((f) => {
+      if (!f || typeof f.path !== 'string') return false;
+      if (isExcludedPath(f.path)) return false;
+      const fm = getFrontmatter(f);
+      if (safeStr(fm.review_status) === 'draft') return false;
+      return true;
+    });
 
-`;
+    const priorityDepts = ['社群', '后勤', 'IT', '可复用资产'];
+    const deptSet = new Set();
+    for (const f of activeFiles) {
+      const norm = String(f.path).replace(/\\/g, '/');
+      if (!norm.includes('/')) continue;
+      const top = norm.split('/')[0];
+      if (!top || top === '工作日志') continue;
+      deptSet.add(top);
+    }
+    const departments = [...deptSet].sort((a, b) => {
+      const ia = priorityDepts.indexOf(a);
+      const ib = priorityDepts.indexOf(b);
+      if (ia !== -1 || ib !== -1) {
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      }
+      return a.localeCompare(b, 'zh-CN');
+    });
+
+    const deptBundles = departments.map((dept) => ({
+      dept,
+      projects: collectDepartmentProjects(activeFiles, dept, 'default')
+    }));
+
+    const allProjects = deptBundles.flatMap(b => b.projects);
+    const allAssets = allProjects.filter(p => p.projectKind === 'asset');
+    const totalCurrentNotes = allProjects.reduce((acc, p) => acc + p.subNotes.filter(n => n.validity === 'current').length, 0);
+    const totalAttachments = allProjects.reduce((acc, p) => acc + p.attachmentCount, 0);
+    const totalUnlinked = allProjects.reduce((acc, p) => acc + p.unlinkedAttachments.length, 0);
+
+    const lines = [
+      '# 知识库全局总目录（_wiki/index.md）',
+      '',
+      `> 最近重建：${generatedAt} ｜ 由 SummitDesk 自动维护。任何大模型（Claude / Gemini / Codex / 本地模型）回答问题或处理 \`_收件箱/\` 前请先通读本页定位目标文档。`,
+      '',
+      `- **全库概览**：${departments.length} 个部门 ｜ ${allProjects.length} 个项目/主题 ｜ ${allAssets.length} 个可复用模块 ｜ ${totalCurrentNotes} 篇现行知识页 ｜ ${totalAttachments} 个附件${totalUnlinked ? `（其中未挂链 ${totalUnlinked} 个）` : ''}`,
+      '',
+      '## 跨部门可复用模块速查表',
+      ''
+    ];
+
+    if (allAssets.length) {
+      lines.push('| 模块 | 归属部门 | 状态 | 一句话定位 | 总览路径 |');
+      lines.push('| --- | --- | --- | --- | --- |');
+      for (const asset of allAssets) {
+        lines.push(`| [[${asset.overviewPath}\\|${escapeCell(asset.project)}]] | ${escapeCell(asset.department)} | ${escapeCell(asset.status)} | ${escapeCell(asset.summary)} | \`${asset.overviewPath}\` |`);
+      }
+    } else {
+      lines.push('_暂无标记为 `project_kind: asset` 的可复用模块。_');
+    }
+    lines.push('');
+
+    for (const { dept, projects } of deptBundles) {
+      lines.push(`## 部门：${dept}`);
+      lines.push('');
+      if (!projects.length) {
+        lines.push('_暂无 `type: project_overview` 项目。_', '');
+        continue;
+      }
+      for (const kind of PROJECT_KINDS) {
+        const group = projects.filter(p => p.projectKind === kind);
+        if (!group.length) continue;
+        lines.push(`### ${PROJECT_KIND_LABELS[kind]} (${kind})`);
+        lines.push('');
+        for (const p of group) {
+          const attNote = p.attachmentCount
+            ? ` · 附件 ${p.attachmentCount} 个${p.unlinkedAttachments.length ? `（未挂链 ${p.unlinkedAttachments.length} 个）` : ''}`
+            : '';
+          const modNote = p.usedModules.length ? ` · 复用模块：${p.usedModules.join('、')}` : '';
+          lines.push(`- **[[${p.overviewPath}|${p.project}]]** \`${p.status}\`${p.summary ? ` — ${p.summary}` : ''}${modNote}${attNote}`);
+          const activeSubs = p.subNotes.filter(n => n.validity === 'current');
+          for (const sub of activeSubs) {
+            lines.push(`  - [${sub.type}] [[${sub.path}|${sub.basename}]]${sub.summary ? ` — ${sub.summary}` : ''}`);
+          }
+          const inactiveCount = p.subNotes.length - activeSubs.length;
+          if (inactiveCount > 0) {
+            lines.push(`  - _（另有 ${inactiveCount} 篇已替代/已失效历史页）_`);
+          }
+        }
+        lines.push('');
+      }
+    }
+
+    const workLogs = activeFiles
+      .filter(f => isMarkdownFile(f) && String(f.path).replace(/\\/g, '/').startsWith('工作日志/'))
+      .map((f) => {
+        const fm = getFrontmatter(f);
+        const info = resolveUpdatedInfo(fm, f);
+        return { path: f.path, basename: baseNameOf(f), summary: safeStr(fm.summary), updated: info.updated, sortMs: info.sortMs };
+      })
+      .sort((a, b) => b.sortMs - a.sortMs || b.basename.localeCompare(a.basename, 'zh-CN'))
+      .slice(0, 10);
+
+    if (workLogs.length) {
+      lines.push('## 近期工作日志', '');
+      for (const lg of workLogs) {
+        lines.push(`- [[${lg.path}|${lg.basename}]]${lg.summary ? ` — ${lg.summary}` : ''}`);
+      }
+      lines.push('');
+    }
+
+    return lines.join('\n');
   }
 
   function buildKnowledgeNoteMarkdown({
@@ -4752,10 +5045,14 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
   return {
     formatLocalDate,
     isExcludedPath,
+    normalizeProjectKind,
     collectDepartmentProjects,
     collectDepartmentRecentNotes,
     buildConventionsMarkdown,
+    buildAgentsMd,
     buildClaudeMd,
+    buildGeminiMd,
+    buildWikiIndexMarkdown,
     buildInitialLogMarkdown,
     buildProjectOverviewMarkdown,
     buildKnowledgeNoteMarkdown,
@@ -4768,6 +5065,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
   module.exports = {
     WIKI_EXCLUDED_DIRS,
     PROJECT_STATUS_ORDER,
+    PROJECT_KINDS,
+    PROJECT_KIND_LABELS,
     KNOWLEDGE_TYPES,
     VALIDITY_STATES,
     PROJECT_ATTACHMENT_EXTS,
@@ -4826,6 +5125,45 @@ function createWikiScaffoldService(plugin) {
     return file;
   }
 
+  async function writeOrOverwriteFile(filePath, content) {
+    const norm = re.normalizePath(filePath);
+    const slash = norm.lastIndexOf('/');
+    if (slash > 0) await ensureFolder(norm.slice(0, slash));
+    const existing = plugin.app.vault.getAbstractFileByPath?.(norm);
+    if (existing && typeof plugin.app.vault.modify === 'function') {
+      await plugin.app.vault.modify(existing, content);
+      return existing;
+    }
+    if (await plugin.app.vault.adapter?.exists?.(norm) && typeof plugin.app.vault.adapter?.write === 'function') {
+      await plugin.app.vault.adapter.write(norm, content);
+      return plugin.app.vault.getAbstractFileByPath?.(norm) || null;
+    }
+    if (typeof plugin.app.vault.create === 'function') {
+      return await plugin.app.vault.create(norm, content);
+    }
+    if (typeof plugin.app.vault.adapter?.write === 'function') {
+      await plugin.app.vault.adapter.write(norm, content);
+      return null;
+    }
+    return null;
+  }
+
+  async function rebuildWikiIndex() {
+    const rawFiles = plugin.app.vault.getFiles?.() || plugin.app.vault.getMarkdownFiles?.() || [];
+    const enriched = rawFiles.map((f) => {
+      const cache = plugin.app.metadataCache?.getFileCache?.(f) || f?.cache;
+      return {
+        ...f,
+        fileRef: f,
+        frontmatter: cache?.frontmatter || f?.frontmatter,
+        links: cache?.links || f?.links || []
+      };
+    });
+    const indexMd = core.buildWikiIndexMarkdown(enriched);
+    await writeOrOverwriteFile('_wiki/index.md', indexMd);
+    return { path: '_wiki/index.md', length: indexMd.length };
+  }
+
   async function initWikiContract() {
     const created = [];
     const skipped = [];
@@ -4839,8 +5177,38 @@ function createWikiScaffoldService(plugin) {
     }
     await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
     await ensureFile('_wiki/log.md', core.buildInitialLogMarkdown(), created, skipped);
+    await ensureFile('AGENTS.md', core.buildAgentsMd(), created, skipped);
     await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
+    await ensureFile('GEMINI.md', core.buildGeminiMd(), created, skipped);
+    const hadIndex = await plugin.app.vault.adapter.exists('_wiki/index.md');
+    await rebuildWikiIndex();
+    if (!hadIndex) created.push('_wiki/index.md');
+    else skipped.push('_wiki/index.md');
     return { created, skipped };
+  }
+
+  async function upgradeWikiContract() {
+    for (const dir of ['_wiki', '工作日志', '_收件箱', '_待审批', '_原始归档']) {
+      await ensureFolder(dir);
+    }
+    const updated = [];
+    const targets = [
+      ['_wiki/CONVENTIONS.md', core.buildConventionsMarkdown()],
+      ['AGENTS.md', core.buildAgentsMd()],
+      ['CLAUDE.md', core.buildClaudeMd()],
+      ['GEMINI.md', core.buildGeminiMd()]
+    ];
+    for (const [p, text] of targets) {
+      await writeOrOverwriteFile(p, text);
+      updated.push(p);
+    }
+    if (!(await plugin.app.vault.adapter.exists('_wiki/log.md'))) {
+      await writeOrOverwriteFile('_wiki/log.md', core.buildInitialLogMarkdown());
+      updated.push('_wiki/log.md');
+    }
+    await rebuildWikiIndex();
+    updated.push('_wiki/index.md');
+    return { updated };
   }
 
   async function createDepartmentWithDashboard(deptName) {
@@ -4913,7 +5281,7 @@ function createWikiScaffoldService(plugin) {
     } catch {}
   }
 
-  async function createProject({ department, project, status = '进行中', summary = '', progress = '', nextStep = '' } = {}) {
+  async function createProject({ department, project, projectKind = 'initiative', status = '进行中', summary = '', progress = '', nextStep = '', usedModules = [] } = {}) {
     const deptClean = re.normalizePath(String(department || '').trim()).replace(/^\/+|\/+$/g, '');
     const projClean = sanitizeSegment(project);
     if (!deptClean || !projClean || /^\.+$/.test(projClean)) {
@@ -4928,12 +5296,15 @@ function createWikiScaffoldService(plugin) {
     const content = core.buildProjectOverviewMarkdown({
       department: deptClean,
       project: String(project).trim(),
+      projectKind,
       status,
       summary,
       progress,
-      nextStep
+      nextStep,
+      usedModules
     });
     const file = await plugin.app.vault.create(overviewPath, content);
+    try { await rebuildWikiIndex(); } catch {}
     await openNoteFile(file);
     return file;
   }
@@ -4997,6 +5368,7 @@ function createWikiScaffoldService(plugin) {
       }
     }
 
+    try { await rebuildWikiIndex(); } catch {}
     await openNoteFile(file);
     return file;
   }
@@ -5060,6 +5432,7 @@ function createWikiScaffoldService(plugin) {
       const state = {
         department: this.defaultDept || depts[0] || '',
         project: '',
+        projectKind: 'initiative',
         status: '进行中',
         summary: '',
         progress: '',
@@ -5071,6 +5444,12 @@ function createWikiScaffoldService(plugin) {
       new re.Setting(this.contentEl).setName('项目名称').addText(t => {
         t.setPlaceholder('例如：会员成长体系').onChange(v => { state.project = v; });
         setTimeout(() => t.inputEl?.focus?.(), 0);
+      });
+      new re.Setting(this.contentEl).setName('项目类型 (project_kind)').addDropdown(dd => {
+        dd.addOption('initiative', '活动/交付项目 (initiative)');
+        dd.addOption('direction', '长期主题/思考 (direction)');
+        dd.addOption('asset', '可复用模块/资产 (asset)');
+        dd.setValue(state.projectKind).onChange(v => { state.projectKind = v; });
       });
       new re.Setting(this.contentEl).setName('初始状态').addDropdown(dd => {
         for (const s of PROJECT_STATUS_ORDER) dd.addOption(s, s);
@@ -5153,6 +5532,8 @@ function createWikiScaffoldService(plugin) {
 
   return {
     initWikiContract,
+    upgradeWikiContract,
+    rebuildWikiIndex,
     createDepartmentWithDashboard,
     createProject,
     createKnowledgeNote,
@@ -5171,10 +5552,26 @@ function createWikiScaffoldService(plugin) {
       this.wikiScaffold = scaffold;
       this.addCommand({
         id: 'init-wiki-contract',
-        name: '初始化知识库契约（CONVENTIONS / CLAUDE.md）',
+        name: '初始化知识库契约（AGENTS / CONVENTIONS / index）',
         callback: async () => {
           const res = await scaffold.initWikiContract();
           new re.Notice(`知识库契约初始化完成：新建 ${res.created.length} 项，跳过已有 ${res.skipped.length} 项。`, 6000);
+        }
+      });
+      this.addCommand({
+        id: 'upgrade-wiki-contract',
+        name: '同步/升级知识库契约（AGENTS / CONVENTIONS / index）',
+        callback: async () => {
+          const res = await scaffold.upgradeWikiContract();
+          new re.Notice(`知识库契约已同步升级（${res.updated.length} 项），并保留原有审批日志。`, 6000);
+        }
+      });
+      this.addCommand({
+        id: 'rebuild-wiki-index',
+        name: '重建知识库总目录 (_wiki/index.md)',
+        callback: async () => {
+          await scaffold.rebuildWikiIndex();
+          new re.Notice('已重建 _wiki/index.md 全局总目录。', 4000);
         }
       });
       this.addCommand({
@@ -5222,6 +5619,15 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     }
   }
 
+  function kindLabel(kind) {
+    if (typeof PROJECT_KIND_LABELS !== 'undefined' && PROJECT_KIND_LABELS[kind]) {
+      return PROJECT_KIND_LABELS[kind];
+    }
+    if (kind === 'direction') return '长期主题';
+    if (kind === 'asset') return '可复用模块';
+    return '活动/项目';
+  }
+
   class QuickUpdateProjectModal extends re.Modal {
     constructor(app, projectItem, core, onSaved) {
       super(app);
@@ -5237,6 +5643,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         summary: this.projectItem.summary || '',
         progress: this.projectItem.progress || '',
         nextStep: this.projectItem.nextStep || '',
+        projectKind: this.core.normalizeProjectKind ? this.core.normalizeProjectKind(this.projectItem.projectKind) : (this.projectItem.projectKind || 'initiative'),
         status: this.projectItem.status || '进行中',
         pinned: Boolean(this.projectItem.pinned)
       };
@@ -5249,6 +5656,12 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       });
       new re.Setting(this.contentEl).setName('下一步计划 (next_step)').addText((t) => {
         t.setValue(draft.nextStep).onChange((v) => { draft.nextStep = v; });
+      });
+      new re.Setting(this.contentEl).setName('项目类型 (project_kind)').addDropdown((dd) => {
+        dd.addOption('direction', '长期主题 (direction)');
+        dd.addOption('initiative', '活动/项目 (initiative)');
+        dd.addOption('asset', '可复用模块 (asset)');
+        dd.setValue(draft.projectKind).onChange((v) => { draft.projectKind = v; });
       });
       new re.Setting(this.contentEl).setName('项目状态 (status)').addDropdown((dd) => {
         for (const s of PROJECT_STATUS_ORDER) dd.addOption(s, s);
@@ -5263,6 +5676,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         .onClick(async () => {
           try {
             await this.app.fileManager.processFrontMatter(this.projectItem.file, (fm) => {
+              fm.project_kind = draft.projectKind;
               fm.status = draft.status;
               fm.pinned = draft.pinned;
               fm.summary = draft.summary;
@@ -5271,7 +5685,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
               fm.updated = this.core.formatLocalDate();
             });
             this.close();
-            this.onSaved?.();
+            await this.onSaved?.();
           } catch (error) {
             new re.Notice(`保存项目更新失败：${error.message}`);
           }
@@ -5289,6 +5703,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       const cfg = card?.deptProjects || {};
       st = {
         statusFilter: 'all',
+        kindFilter: 'all',
         showArchived: Boolean(cfg.showArchived),
         viewMode: cfg.viewMode === 'list' ? 'list' : 'cards',
         sortBy: cfg.sortBy || 'default',
@@ -5410,7 +5825,27 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       });
       newProjBtn.addEventListener('click', () => ctx?.plugin?.wikiScaffold?.openProjectModal?.(deptFolder));
 
+      const kindBar = root.createDiv({ cls: 'sd-pill-group sd-kind-filter' });
+      for (const opt of [
+        { id: 'all', label: '全部类型' },
+        { id: 'direction', label: '长期主题' },
+        { id: 'initiative', label: '活动/项目' },
+        { id: 'asset', label: '可复用模块' }
+      ]) {
+        const kBtn = kindBar.createEl('button', {
+          cls: `sd-pill${st.kindFilter === opt.id ? ' is-active' : ''}`,
+          text: opt.label,
+          attr: { type: 'button' }
+        });
+        kBtn.addEventListener('click', () => {
+          st.kindFilter = opt.id;
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        });
+      }
+
       const visible = allProjects.filter((p) => {
+        if (st.kindFilter !== 'all' && p.projectKind !== st.kindFilter) return false;
         if (st.statusFilter !== 'all') return p.status === st.statusFilter;
         if (!st.showArchived && p.status === '已归档') return false;
         return true;
@@ -5438,6 +5873,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         titleBtn.addEventListener('click', () => openVaultFile(ctx, rawFile));
 
         const headRight = head.createDiv({ cls: 'sd-project-head-right' });
+        const projKind = proj.projectKind || 'initiative';
+        headRight.createSpan({ cls: `sd-kind-badge sd-kind-${projKind}`, text: kindLabel(projKind) });
         headRight.createSpan({ cls: `sd-status-badge ${statusClass(proj.status)}`, text: proj.status });
 
         const editBtn = headRight.createEl('button', {
@@ -5447,7 +5884,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         });
         editBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          new QuickUpdateProjectModal(ctx.app, { ...proj, file: rawFile }, core, () => {
+          new QuickUpdateProjectModal(ctx.app, { ...proj, file: rawFile }, core, async () => {
+            try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
             containerEl.empty();
             cardDef.render(ctx, card, containerEl);
           }).open();
@@ -5482,6 +5920,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
                 const existingLinks = Array.isArray(rawFile.cache.links) ? rawFile.cache.links : [];
                 rawFile.cache.links = [...existingLinks, ...proj.unlinkedAttachments.map(a => ({ link: a.name }))];
               }
+              try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
               if (typeof re !== 'undefined' && re.Notice) new re.Notice(`已同步 ${proj.unlinkedAttachments.length} 个附件双链至 ${rawFile.basename}。`);
               containerEl.empty();
               cardDef.render(ctx, card, containerEl);
@@ -6150,6 +6589,24 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         showNotice('已复制口令，直接粘贴到 Claudian 发送即可生成提案。');
       });
 
+      const rebuildBtn = topActions.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: '重建总目录',
+        attr: { type: 'button', title: '根据正式文档与附件重建 _wiki/index.md' }
+      });
+      rebuildBtn.addEventListener('click', async () => {
+        try {
+          if (ctx?.plugin?.wikiScaffold?.rebuildWikiIndex) {
+            await ctx.plugin.wikiScaffold.rebuildWikiIndex();
+            showNotice('已重建 _wiki/index.md 全局总目录。');
+          } else {
+            showNotice('总目录服务尚未就绪。');
+          }
+        } catch (error) {
+          showNotice(`重建总目录失败：${error.message}`, 7000);
+        }
+      });
+
       const refreshBtn = topActions.createEl('button', {
         cls: 'sd-icon-btn',
         text: '↻',
@@ -6369,6 +6826,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           });
           await writeVaultText(vault, logPath, nextLog);
           await vault.adapter.remove(selected.filePath);
+          try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
 
           showNotice(`入库完成：执行 ${applied.length} 个动作，已归档原素材并清理提案。`);
           st.selectedPath = '';

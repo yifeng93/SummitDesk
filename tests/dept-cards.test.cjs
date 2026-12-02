@@ -9,6 +9,8 @@ const root = path.resolve(__dirname, '..');
 const {
   WIKI_EXCLUDED_DIRS,
   PROJECT_STATUS_ORDER,
+  PROJECT_KINDS,
+  PROJECT_KIND_LABELS,
   KNOWLEDGE_TYPES,
   VALIDITY_STATES,
   createWikiContractCore
@@ -41,6 +43,7 @@ function makeEnv(files) {
   const fmUpdates = [];
   let newProjectCalls = [];
   let newNoteCalls = [];
+  let rebuildIndexCalls = 0;
 
   class Modal {
     constructor(app) {
@@ -112,7 +115,8 @@ function makeEnv(files) {
     plugin: {
       wikiScaffold: {
         openProjectModal: (dept) => newProjectCalls.push(dept),
-        openKnowledgeNoteModal: (dept, folder) => newNoteCalls.push({ dept, folder })
+        openKnowledgeNoteModal: (dept, folder) => newNoteCalls.push({ dept, folder }),
+        rebuildWikiIndex: async () => { rebuildIndexCalls++; }
       }
     }
   };
@@ -121,7 +125,7 @@ function makeEnv(files) {
     window, document, globalThis: null, re,
     require: (id) => id === 'obsidian' ? re : require(id),
     summitRegisterCard(def, meta) { registered.set(def.kind, { def, meta }); return def; },
-    WIKI_EXCLUDED_DIRS, PROJECT_STATUS_ORDER, KNOWLEDGE_TYPES, VALIDITY_STATES,
+    WIKI_EXCLUDED_DIRS, PROJECT_STATUS_ORDER, PROJECT_KINDS, PROJECT_KIND_LABELS, KNOWLEDGE_TYPES, VALIDITY_STATES,
     createWikiContractCore,
     console, setTimeout, clearTimeout, Date
   };
@@ -130,7 +134,7 @@ function makeEnv(files) {
   vm.runInContext(fs.readFileSync(path.join(root, 'src/dept-projects-card.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(root, 'src/dept-recent-card.js'), 'utf8'), sandbox);
 
-  return { dom, window, document, registered, openedFiles, modals, fmUpdates, newProjectCalls, newNoteCalls, ctx };
+  return { dom, window, document, registered, openedFiles, modals, fmUpdates, newProjectCalls, newNoteCalls, getRebuildIndexCalls: () => rebuildIndexCalls, ctx };
 }
 
 test('dept-projects renders active projects, collapses archived, expands sub-notes, opens note, and quick-updates frontmatter', async () => {
@@ -305,4 +309,59 @@ test('dept-projects lists project attachments and syncs unlinked attachments int
   await new Promise(r => setTimeout(r, 20));
   assert.match(overviewFile.content, /- \[\[报价单\.pdf\]\]/);
   assert.match(overviewFile.content, /- \[\[现场图\.jpg\]\]/);
+  assert.ok(env.getRebuildIndexCalls() >= 1, 'syncing attachments should rebuild _wiki/index.md');
+});
+
+test('dept-projects filters by project_kind, renders kind badges, and persists project_kind via quick update', async () => {
+  const files = [
+    {
+      path: '社群/社群思考/_项目总览.md',
+      basename: '_项目总览',
+      extension: 'md',
+      stat: { mtime: 300 },
+      cache: { frontmatter: { type: 'project_overview', project: '社群思考', project_kind: 'direction', status: '进行中' } }
+    },
+    {
+      path: '社群/春季沙龙/_项目总览.md',
+      basename: '_项目总览',
+      extension: 'md',
+      stat: { mtime: 250 },
+      cache: { frontmatter: { type: 'project_overview', project: '春季沙龙', project_kind: 'initiative', status: '进行中' } }
+    },
+    {
+      path: '社群/模块-破冰/_项目总览.md',
+      basename: '_项目总览',
+      extension: 'md',
+      stat: { mtime: 200 },
+      cache: { frontmatter: { type: 'project_overview', project: '模块-破冰', project_kind: 'asset', status: '进行中' } }
+    }
+  ];
+
+  const env = makeEnv(files);
+  const { def } = env.registered.get('dept-projects');
+  const container = env.document.body.createDiv();
+  const card = { kind: 'dept-projects', deptProjects: { departmentFolder: '社群', viewMode: 'cards', sortBy: 'default', showArchived: false } };
+
+  await def.render(env.ctx, card, container);
+  assert.equal(container.querySelectorAll('.sd-kind-badge').length, 3);
+
+  const assetFilterBtn = [...container.querySelectorAll('.sd-kind-filter button')].find(b => b.textContent.includes('可复用模块'));
+  assert.ok(assetFilterBtn, 'expected project_kind filter pill for 可复用模块');
+  assetFilterBtn.click();
+  assert.match(container.textContent, /模块-破冰/);
+  assert.doesNotMatch(container.textContent, /春季沙龙/);
+  assert.doesNotMatch(container.textContent, /社群思考/);
+
+  // Quick-update changes project_kind and calls rebuildWikiIndex
+  container.querySelector('.sd-project-quick-edit').click();
+  const modal = env.modals[0];
+  const sel = [...modal.contentEl.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'direction'));
+  assert.ok(sel, 'expected project_kind dropdown in QuickUpdateProjectModal');
+  sel.value = 'direction';
+  sel.dispatchEvent(new env.window.Event('change'));
+  const saveBtn = [...modal.contentEl.querySelectorAll('button')].find(b => b.textContent.includes('保存'));
+  saveBtn.click();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(files[2].cache.frontmatter.project_kind, 'direction');
+  assert.ok(env.getRebuildIndexCalls() >= 1);
 });

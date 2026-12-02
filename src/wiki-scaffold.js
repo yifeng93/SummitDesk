@@ -49,6 +49,45 @@ function createWikiScaffoldService(plugin) {
     return file;
   }
 
+  async function writeOrOverwriteFile(filePath, content) {
+    const norm = re.normalizePath(filePath);
+    const slash = norm.lastIndexOf('/');
+    if (slash > 0) await ensureFolder(norm.slice(0, slash));
+    const existing = plugin.app.vault.getAbstractFileByPath?.(norm);
+    if (existing && typeof plugin.app.vault.modify === 'function') {
+      await plugin.app.vault.modify(existing, content);
+      return existing;
+    }
+    if (await plugin.app.vault.adapter?.exists?.(norm) && typeof plugin.app.vault.adapter?.write === 'function') {
+      await plugin.app.vault.adapter.write(norm, content);
+      return plugin.app.vault.getAbstractFileByPath?.(norm) || null;
+    }
+    if (typeof plugin.app.vault.create === 'function') {
+      return await plugin.app.vault.create(norm, content);
+    }
+    if (typeof plugin.app.vault.adapter?.write === 'function') {
+      await plugin.app.vault.adapter.write(norm, content);
+      return null;
+    }
+    return null;
+  }
+
+  async function rebuildWikiIndex() {
+    const rawFiles = plugin.app.vault.getFiles?.() || plugin.app.vault.getMarkdownFiles?.() || [];
+    const enriched = rawFiles.map((f) => {
+      const cache = plugin.app.metadataCache?.getFileCache?.(f) || f?.cache;
+      return {
+        ...f,
+        fileRef: f,
+        frontmatter: cache?.frontmatter || f?.frontmatter,
+        links: cache?.links || f?.links || []
+      };
+    });
+    const indexMd = core.buildWikiIndexMarkdown(enriched);
+    await writeOrOverwriteFile('_wiki/index.md', indexMd);
+    return { path: '_wiki/index.md', length: indexMd.length };
+  }
+
   async function initWikiContract() {
     const created = [];
     const skipped = [];
@@ -62,8 +101,38 @@ function createWikiScaffoldService(plugin) {
     }
     await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
     await ensureFile('_wiki/log.md', core.buildInitialLogMarkdown(), created, skipped);
+    await ensureFile('AGENTS.md', core.buildAgentsMd(), created, skipped);
     await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
+    await ensureFile('GEMINI.md', core.buildGeminiMd(), created, skipped);
+    const hadIndex = await plugin.app.vault.adapter.exists('_wiki/index.md');
+    await rebuildWikiIndex();
+    if (!hadIndex) created.push('_wiki/index.md');
+    else skipped.push('_wiki/index.md');
     return { created, skipped };
+  }
+
+  async function upgradeWikiContract() {
+    for (const dir of ['_wiki', '工作日志', '_收件箱', '_待审批', '_原始归档']) {
+      await ensureFolder(dir);
+    }
+    const updated = [];
+    const targets = [
+      ['_wiki/CONVENTIONS.md', core.buildConventionsMarkdown()],
+      ['AGENTS.md', core.buildAgentsMd()],
+      ['CLAUDE.md', core.buildClaudeMd()],
+      ['GEMINI.md', core.buildGeminiMd()]
+    ];
+    for (const [p, text] of targets) {
+      await writeOrOverwriteFile(p, text);
+      updated.push(p);
+    }
+    if (!(await plugin.app.vault.adapter.exists('_wiki/log.md'))) {
+      await writeOrOverwriteFile('_wiki/log.md', core.buildInitialLogMarkdown());
+      updated.push('_wiki/log.md');
+    }
+    await rebuildWikiIndex();
+    updated.push('_wiki/index.md');
+    return { updated };
   }
 
   async function createDepartmentWithDashboard(deptName) {
@@ -136,7 +205,7 @@ function createWikiScaffoldService(plugin) {
     } catch {}
   }
 
-  async function createProject({ department, project, status = '进行中', summary = '', progress = '', nextStep = '' } = {}) {
+  async function createProject({ department, project, projectKind = 'initiative', status = '进行中', summary = '', progress = '', nextStep = '', usedModules = [] } = {}) {
     const deptClean = re.normalizePath(String(department || '').trim()).replace(/^\/+|\/+$/g, '');
     const projClean = sanitizeSegment(project);
     if (!deptClean || !projClean || /^\.+$/.test(projClean)) {
@@ -151,12 +220,15 @@ function createWikiScaffoldService(plugin) {
     const content = core.buildProjectOverviewMarkdown({
       department: deptClean,
       project: String(project).trim(),
+      projectKind,
       status,
       summary,
       progress,
-      nextStep
+      nextStep,
+      usedModules
     });
     const file = await plugin.app.vault.create(overviewPath, content);
+    try { await rebuildWikiIndex(); } catch {}
     await openNoteFile(file);
     return file;
   }
@@ -220,6 +292,7 @@ function createWikiScaffoldService(plugin) {
       }
     }
 
+    try { await rebuildWikiIndex(); } catch {}
     await openNoteFile(file);
     return file;
   }
@@ -283,6 +356,7 @@ function createWikiScaffoldService(plugin) {
       const state = {
         department: this.defaultDept || depts[0] || '',
         project: '',
+        projectKind: 'initiative',
         status: '进行中',
         summary: '',
         progress: '',
@@ -294,6 +368,12 @@ function createWikiScaffoldService(plugin) {
       new re.Setting(this.contentEl).setName('项目名称').addText(t => {
         t.setPlaceholder('例如：会员成长体系').onChange(v => { state.project = v; });
         setTimeout(() => t.inputEl?.focus?.(), 0);
+      });
+      new re.Setting(this.contentEl).setName('项目类型 (project_kind)').addDropdown(dd => {
+        dd.addOption('initiative', '活动/交付项目 (initiative)');
+        dd.addOption('direction', '长期主题/思考 (direction)');
+        dd.addOption('asset', '可复用模块/资产 (asset)');
+        dd.setValue(state.projectKind).onChange(v => { state.projectKind = v; });
       });
       new re.Setting(this.contentEl).setName('初始状态').addDropdown(dd => {
         for (const s of PROJECT_STATUS_ORDER) dd.addOption(s, s);
@@ -376,6 +456,8 @@ function createWikiScaffoldService(plugin) {
 
   return {
     initWikiContract,
+    upgradeWikiContract,
+    rebuildWikiIndex,
     createDepartmentWithDashboard,
     createProject,
     createKnowledgeNote,
@@ -394,10 +476,26 @@ function createWikiScaffoldService(plugin) {
       this.wikiScaffold = scaffold;
       this.addCommand({
         id: 'init-wiki-contract',
-        name: '初始化知识库契约（CONVENTIONS / CLAUDE.md）',
+        name: '初始化知识库契约（AGENTS / CONVENTIONS / index）',
         callback: async () => {
           const res = await scaffold.initWikiContract();
           new re.Notice(`知识库契约初始化完成：新建 ${res.created.length} 项，跳过已有 ${res.skipped.length} 项。`, 6000);
+        }
+      });
+      this.addCommand({
+        id: 'upgrade-wiki-contract',
+        name: '同步/升级知识库契约（AGENTS / CONVENTIONS / index）',
+        callback: async () => {
+          const res = await scaffold.upgradeWikiContract();
+          new re.Notice(`知识库契约已同步升级（${res.updated.length} 项），并保留原有审批日志。`, 6000);
+        }
+      });
+      this.addCommand({
+        id: 'rebuild-wiki-index',
+        name: '重建知识库总目录 (_wiki/index.md)',
+        callback: async () => {
+          await scaffold.rebuildWikiIndex();
+          new re.Notice('已重建 _wiki/index.md 全局总目录。', 4000);
         }
       });
       this.addCommand({

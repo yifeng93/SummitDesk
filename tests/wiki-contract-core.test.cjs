@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const {
   WIKI_EXCLUDED_DIRS,
   PROJECT_STATUS_ORDER,
+  PROJECT_KINDS,
+  PROJECT_KIND_LABELS,
   KNOWLEDGE_TYPES,
   VALIDITY_STATES,
   createWikiContractCore
@@ -158,7 +160,97 @@ test('collectDepartmentProjects detects project attachments, unlinkedAttachments
   assert.equal(core.appendAttachmentsToOverview(updated, projects[0].unlinkedAttachments), updated);
 
   const claude = core.buildClaudeMd();
+  assert.match(claude, /@AGENTS\.md/);
+  assert.match(claude, /@_wiki\/CONVENTIONS\.md/);
+  assert.match(claude, /@_wiki\/index\.md/);
   assert.match(claude, /_待审批\//);
   assert.match(claude, /_原始归档\//);
   assert.match(claude, /处理新信息/);
+});
+
+test('LLM Wiki 2.0: supports 3 project kinds, model-agnostic AGENTS/GEMINI entrypoints, and deterministic _wiki/index.md', () => {
+  assert.deepEqual(PROJECT_KINDS, ['direction', 'initiative', 'asset']);
+  assert.equal(PROJECT_KIND_LABELS.direction, '长期主题');
+  assert.equal(PROJECT_KIND_LABELS.initiative, '活动/项目');
+  assert.equal(PROJECT_KIND_LABELS.asset, '可复用模块');
+
+  assert.equal(core.normalizeProjectKind('direction'), 'direction');
+  assert.equal(core.normalizeProjectKind('asset'), 'asset');
+  assert.equal(core.normalizeProjectKind('unknown'), 'initiative');
+  assert.equal(core.normalizeProjectKind(undefined), 'initiative');
+
+  const dirOv = core.buildProjectOverviewMarkdown({
+    department: '社群',
+    project: '社群整体发展与思考',
+    projectKind: 'direction',
+    summary: '年度策略与会员飞轮'
+  });
+  assert.match(dirOv, /project_kind:\s*direction/);
+  assert.match(dirOv, /## 核心命题与长期脉络/);
+
+  const initOv = core.buildProjectOverviewMarkdown({
+    department: '社群',
+    project: '2026春季校友沙龙',
+    projectKind: 'initiative',
+    usedModules: ['[[模块-破冰工作坊]]'],
+    summary: '春季线下沙龙'
+  });
+  assert.match(initOv, /project_kind:\s*initiative/);
+  assert.match(initOv, /used_modules:/);
+  assert.match(initOv, /模块-破冰工作坊/);
+  assert.match(initOv, /## 复用模块与关联资产/);
+
+  const assetOv = core.buildProjectOverviewMarkdown({
+    department: '社群',
+    project: '模块-破冰工作坊',
+    projectKind: 'asset',
+    summary: '45分钟标准化破冰'
+  });
+  assert.match(assetOv, /project_kind:\s*asset/);
+  assert.match(assetOv, /## 历次活动应用记录表/);
+  assert.match(assetOv, /\| 活动 \| 日期 \| 规模 \| 反馈与效果 \| 翻车点与改进 \|/);
+
+  const agents = core.buildAgentsMd();
+  assert.match(agents, /_wiki\/CONVENTIONS\.md/);
+  assert.match(agents, /_wiki\/index\.md/);
+  assert.match(agents, /处理新信息/);
+  assert.match(agents, /按批注重编/);
+  assert.match(agents, /知识库体检/);
+  assert.match(agents, /历次活动应用记录表/);
+
+  const gemini = core.buildGeminiMd();
+  assert.match(gemini, /@AGENTS\.md/);
+  assert.match(gemini, /@_wiki\/CONVENTIONS\.md/);
+  assert.match(gemini, /@_wiki\/index\.md/);
+
+  const files = [
+    { path: '_wiki/CONVENTIONS.md', basename: 'CONVENTIONS', extension: 'md', stat: { mtime: 100 } },
+    { path: '_收件箱/碎片.txt', basename: '碎片', extension: 'txt', stat: { mtime: 100 } },
+    { path: '工作日志/2026-12-02.md', basename: '2026-12-02', extension: 'md', stat: { mtime: 300 }, frontmatter: { type: 'log', summary: '初始化完成', updated: '2026-12-02' } },
+    { path: '社群/社群整体发展与思考/_项目总览.md', basename: '_项目总览', extension: 'md', stat: { mtime: 200 }, frontmatter: { type: 'project_overview', project: '社群整体发展与思考', project_kind: 'direction', status: '进行中', summary: '年度增长飞轮' } },
+    { path: '社群/社群整体发展与思考/飞轮思考.md', basename: '飞轮思考', extension: 'md', stat: { mtime: 210 }, frontmatter: { type: 'thought', validity: 'current', summary: '老带新转介绍机制' } },
+    { path: '社群/社群整体发展与思考/草稿笔记.md', basename: '草稿笔记', extension: 'md', stat: { mtime: 220 }, frontmatter: { type: 'thought', review_status: 'draft', summary: '不应进入索引' } },
+    { path: '社群/模块-破冰工作坊/_项目总览.md', basename: '_项目总览', extension: 'md', stat: { mtime: 230 }, frontmatter: { type: 'project_overview', project: '模块-破冰工作坊', project_kind: 'asset', status: '进行中', summary: '45分钟标准化破冰' } },
+    { path: '社群/2026春季校友沙龙/_项目总览.md', basename: '_项目总览', extension: 'md', stat: { mtime: 240 }, frontmatter: { type: 'project_overview', project: '2026春季校友沙龙', project_kind: 'initiative', status: '进行中', used_modules: ['[[模块-破冰工作坊]]'], summary: '80人春季沙龙' }, links: [{ link: '海报.png' }] },
+    { path: '社群/2026春季校友沙龙/附件/海报.png', name: '海报.png', basename: '海报', extension: 'png', stat: { mtime: 245 } },
+    { path: '社群/2026春季校友沙龙/附件/未挂链报价.pdf', name: '未挂链报价.pdf', basename: '未挂链报价', extension: 'pdf', stat: { mtime: 246 } }
+  ];
+
+  const projects = core.collectDepartmentProjects(files, '社群', 'default');
+  const salon = projects.find(p => p.project === '2026春季校友沙龙');
+  assert.equal(salon.projectKind, 'initiative');
+  assert.deepEqual(salon.usedModules, ['[[模块-破冰工作坊]]']);
+
+  const idx = core.buildWikiIndexMarkdown(files, { generatedAt: '2026-12-02' });
+  assert.match(idx, /跨部门可复用模块速查表/);
+  assert.match(idx, /模块-破冰工作坊/);
+  assert.match(idx, /## .*社群/);
+  assert.match(idx, /长期主题/);
+  assert.match(idx, /活动\/项目/);
+  assert.match(idx, /可复用模块/);
+  assert.match(idx, /飞轮思考/);
+  assert.doesNotMatch(idx, /草稿笔记/);
+  assert.doesNotMatch(idx, /_收件箱\/碎片/);
+  assert.match(idx, /未挂链 1 个/);
+  assert.match(idx, /2026-12-02/);
 });

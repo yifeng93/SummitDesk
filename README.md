@@ -1,6 +1,6 @@
 # SummitDesk（内部开发手册）
 
-**SummitDesk** 是一套运行在 macOS Obsidian 桌面端内的个人工作台插件（基于 `carrot-home 2.2.3` 深度瘦身二开），将**飞书日常执行（日历 + 任务，不落盘）**与 **Obsidian 部门知识库契约（`_项目总览.md` + Claudian）**统一在多仪表盘界面中。
+**SummitDesk** 是一套运行在 macOS Obsidian 桌面端内的个人工作台插件（基于 `carrot-home 2.2.3` 深度瘦身二开），以**极简单行顶栏（~36px）**释放最大工作区视野，将**飞书日常执行（日历 + 任务，不落盘）**与 **Obsidian 模型无关 LLM Wiki 2.0 知识库（`AGENTS.md` + `_wiki/index.md` + 三类项目 `project_kind` + 审批中心）**统一在多仪表盘界面中。
 
 ---
 
@@ -24,7 +24,7 @@
 │   ├── build-runtime.cjs           # 拼接 src/*.js -> main.js 与 styles.css
 │   ├── verify-release.cjs          # 清单、安全规则与 CSS 作用域校验
 │   ├── install-to-vault.cjs        # 部署三件套到指定 Obsidian 库（不覆盖 data.json）
-│   └── seed-sample-vault.cjs       # 生成三部门合成样本库（含附件、收件箱、待审批与预装插件）
+│   └── seed-sample-vault.cjs       # 生成 LLM Wiki 2.0 三部门样本库（含三类项目、_wiki/index.md、双联动审批提案与预装插件）
 ├── src/
 │   ├── home-base.js                # 精简 Hearth/Carrot 多仪表盘与网格底座
 │   ├── summit-brand-and-slim.js    # SummitDesk 品牌、卡片裁剪与无示例首启

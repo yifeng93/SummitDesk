@@ -8,6 +8,8 @@ const root = path.resolve(__dirname, '..');
 const {
   WIKI_EXCLUDED_DIRS,
   PROJECT_STATUS_ORDER,
+  PROJECT_KINDS,
+  PROJECT_KIND_LABELS,
   KNOWLEDGE_TYPES,
   VALIDITY_STATES,
   createWikiContractCore
@@ -50,10 +52,15 @@ function makeHarness(initialFiles = {}) {
       vault: {
         adapter: {
           exists: async (p) => files.has(p) || folders.has(p),
-          read: async (p) => files.get(p)?.content || ''
+          read: async (p) => files.get(p)?.content || '',
+          write: async (p, content) => {
+            if (files.has(p)) files.get(p).content = content;
+            else files.set(p, new TFile(p, content));
+          }
         },
         getAbstractFileByPath: (p) => files.get(p) || null,
         getMarkdownFiles: () => [...files.values()],
+        getFiles: () => [...files.values()],
         createFolder: async (p) => { folders.add(p); },
         create: async (p, content) => {
           if (files.has(p)) throw new Error(`File exists: ${p}`);
@@ -84,6 +91,8 @@ function makeHarness(initialFiles = {}) {
     bs: class { async onload() {} },
     WIKI_EXCLUDED_DIRS,
     PROJECT_STATUS_ORDER,
+    PROJECT_KINDS,
+    PROJECT_KIND_LABELS,
     KNOWLEDGE_TYPES,
     VALIDITY_STATES,
     createWikiContractCore,
@@ -107,19 +116,39 @@ function makeHarness(initialFiles = {}) {
   };
 }
 
-test('initWikiContract creates contract files/folders including _待审批, _原始归档, and _wiki/log.md without overwriting existing ones', async () => {
+test('initWikiContract creates AGENTS.md, GEMINI.md, CLAUDE.md, CONVENTIONS.md, log.md, and index.md without overwriting existing ones', async () => {
   const h = makeHarness({ 'CLAUDE.md': '# User custom CLAUDE.md' });
   const res = await h.service.initWikiContract();
 
   assert.deepEqual(Array.from(res.skipped), ['CLAUDE.md']);
+  assert.ok(res.created.includes('AGENTS.md'));
+  assert.ok(res.created.includes('GEMINI.md'));
   assert.ok(res.created.includes('_wiki/CONVENTIONS.md'));
   assert.ok(res.created.includes('_wiki/log.md'));
+  assert.ok(res.created.includes('_wiki/index.md'));
   assert.ok(res.created.includes('_待审批'));
   assert.ok(res.created.includes('_原始归档'));
   assert.ok(res.created.includes('工作日志'));
   assert.ok(res.created.includes('_收件箱'));
   assert.equal(h.files.get('CLAUDE.md').content, '# User custom CLAUDE.md');
-  assert.match(h.files.get('_wiki/CONVENTIONS.md').content, /project_overview/);
+  assert.match(h.files.get('AGENTS.md').content, /_wiki\/index\.md/);
+  assert.match(h.files.get('_wiki/CONVENTIONS.md').content, /project_kind/);
+  assert.match(h.files.get('_wiki/index.md').content, /跨部门可复用模块速查表/);
+});
+
+test('upgradeWikiContract updates entrypoints & conventions, rebuilds index.md, and preserves _wiki/log.md history', async () => {
+  const h = makeHarness({
+    '_wiki/CONVENTIONS.md': '# old conventions',
+    '_wiki/log.md': '# 知识库入库与审批日志\n\n## [2026-12-01] 历史记录\n',
+    'CLAUDE.md': '# old claude'
+  });
+  const res = await h.service.upgradeWikiContract();
+  assert.ok(res.updated.includes('AGENTS.md'));
+  assert.ok(res.updated.includes('CLAUDE.md'));
+  assert.ok(res.updated.includes('GEMINI.md'));
+  assert.ok(res.updated.includes('_wiki/CONVENTIONS.md'));
+  assert.match(h.files.get('_wiki/log.md').content, /2026-12-01/);
+  assert.match(h.files.get('_wiki/index.md').content, /知识库全局总目录/);
 });
 
 test('createDepartmentWithDashboard creates folder, adds dashboard with bound cards, and switches activeDashboardId', async () => {
@@ -141,11 +170,12 @@ test('createDepartmentWithDashboard creates folder, adds dashboard with bound ca
   await assert.rejects(() => h.service.createDepartmentWithDashboard('..'), /无效|非法|部门/);
 });
 
-test('createProject sanitizes chars, creates _项目总览.md, and refuses duplicate overwrite', async () => {
+test('createProject sanitizes chars, writes project_kind, creates _项目总览.md, updates _wiki/index.md, and refuses duplicate overwrite', async () => {
   const h = makeHarness();
   const file = await h.service.createProject({
     department: '社群部门',
     project: '会员/成长:一期',
+    projectKind: 'asset',
     status: '进行中',
     summary: '搭体系',
     progress: '启动',
@@ -153,6 +183,9 @@ test('createProject sanitizes chars, creates _项目总览.md, and refuses dupli
   });
   assert.equal(file.path, '社群部门/会员-成长-一期/_项目总览.md');
   assert.match(file.content, /type:\s*project_overview/);
+  assert.match(file.content, /project_kind:\s*asset/);
+  assert.match(file.content, /## 历次活动应用记录表/);
+  assert.ok(h.files.has('_wiki/index.md'));
   assert.deepEqual(h.openedFiles, ['社群部门/会员-成长-一期/_项目总览.md']);
 
   await assert.rejects(
@@ -189,7 +222,7 @@ test('createKnowledgeNote creates note and idempotently links to renamed or defa
   assert.equal(core.appendBacklinkToOverview(once, '积分规则'), once);
 });
 
-test('bs.prototype.onload attaches wikiScaffold and registers 4 commands', async () => {
+test('bs.prototype.onload attaches wikiScaffold and registers 6 commands including rebuild-wiki-index & upgrade-wiki-contract', async () => {
   const h = makeHarness();
   const loaded = new h.sandbox.bs();
   loaded.app = h.plugin.app;
@@ -202,7 +235,7 @@ test('bs.prototype.onload attaches wikiScaffold and registers 4 commands', async
   assert.ok(loaded.wikiScaffold);
   assert.deepEqual(
     h.commands.map(c => c.id).sort(),
-    ['init-wiki-contract', 'new-department', 'new-knowledge-note', 'new-project']
+    ['init-wiki-contract', 'new-department', 'new-knowledge-note', 'new-project', 'rebuild-wiki-index', 'upgrade-wiki-contract']
   );
 });
 
@@ -271,7 +304,7 @@ test('KnowledgeNoteModal reads metadataCache for TFiles without .cache, syncs pr
       normalizePath: (p) => String(p || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\//, '')
     },
     bs: class { async onload() {} },
-    WIKI_EXCLUDED_DIRS, PROJECT_STATUS_ORDER, KNOWLEDGE_TYPES, VALIDITY_STATES,
+    WIKI_EXCLUDED_DIRS, PROJECT_STATUS_ORDER, PROJECT_KINDS, PROJECT_KIND_LABELS, KNOWLEDGE_TYPES, VALIDITY_STATES,
     createWikiContractCore,
     setTimeout, clearTimeout, console
   };
@@ -313,6 +346,8 @@ test('KnowledgeNoteModal reads metadataCache for TFiles without .cache, syncs pr
   const createBtn = [...document.body.querySelectorAll('button')].find(b => b.textContent.includes('创建知识页'));
   createBtn.click();
   await new Promise(r => setTimeout(r, 15));
-  assert.equal(createdNotes.length, 1);
-  assert.match(createdNotes[0].content, /project:\s*"新项目B"/);
+  const userNotes = createdNotes.filter(n => n.path !== '_wiki/index.md');
+  assert.equal(userNotes.length, 1);
+  assert.match(userNotes[0].content, /project:\s*"新项目B"/);
+  assert.ok(createdNotes.some(n => n.path === '_wiki/index.md'));
 });

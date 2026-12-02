@@ -20,8 +20,97 @@ function carrotWorkbenchCore() {
     const title = view.contentEl?.querySelector('.hearth-title');
     if (title) title.classList.toggle('carrot-title-protected', core.protectTitle(view.plugin.settings, Io(view.plugin.settings)));
   };
+  const applyCompactTopbar = view => {
+    const root = view?.contentEl;
+    if (!root || typeof root.querySelector !== 'function' || !root.classList) return;
+    if (view.arrangeMode || root.classList.contains('hearth-mobile-only')) {
+      root.classList.remove('sd-topbar-enabled');
+      return;
+    }
+    const inner = root.querySelector('.hearth-inner');
+    if (!inner || typeof root.ownerDocument?.createElement !== 'function') return;
+
+    const existingTopbar = inner.querySelector('.sd-topbar');
+    if (existingTopbar) existingTopbar.remove();
+
+    const doc = root.ownerDocument;
+    root.classList.add('sd-topbar-enabled');
+
+    const topbar = doc.createElement('div');
+    topbar.className = 'sd-topbar';
+    const leftZone = doc.createElement('div');
+    leftZone.className = 'sd-topbar-left';
+    const centerZone = doc.createElement('div');
+    centerZone.className = 'sd-topbar-center';
+    const rightZone = doc.createElement('div');
+    rightZone.className = 'sd-topbar-right';
+    topbar.append(leftZone, centerZone, rightZone);
+
+    // 1. Left: move dashboard switcher & label buttons with dashboard names
+    const switcherZone = inner.querySelector('.hearth-dash-switcher-zone');
+    const dashboards = Array.isArray(view.plugin?.settings?.dashboards) ? view.plugin.settings.dashboards : [];
+    if (switcherZone) {
+      const btns = switcherZone.querySelectorAll('.hearth-dash-btn');
+      btns.forEach((btn, idx) => {
+        const dashName = String(dashboards[idx]?.name || btn.getAttribute?.('aria-label') || btn.textContent || `${idx + 1}`).trim();
+        const svg = btn.querySelector?.('svg');
+        const nextNodes = [];
+        if (svg) nextNodes.push(svg);
+        const label = doc.createElement('span');
+        label.className = 'sd-dash-btn-label';
+        label.textContent = dashName;
+        nextNodes.push(label);
+        if (typeof btn.replaceChildren === 'function') btn.replaceChildren(...nextNodes);
+        else {
+          btn.textContent = '';
+          nextNodes.forEach(n => btn.append(n));
+        }
+      });
+      leftZone.append(switcherZone);
+    }
+
+    // 2. Center: move search wrapper & collapse empty header shell
+    const header = inner.querySelector('.hearth-header');
+    const searchWrap = header?.querySelector('.hearth-search-wrap') || inner.querySelector('.hearth-search-wrap');
+    if (searchWrap) {
+      const input = searchWrap.querySelector('.hearth-search-input');
+      if (input && !String(view.plugin?.settings?.searchPlaceholder || '').trim()) {
+        input.placeholder = '搜索仓库，输入 > 执行命令…';
+      }
+      centerZone.append(searchWrap);
+    }
+    if (header) {
+      const hasTitle = Boolean(header.querySelector('.hearth-title'));
+      const hasOtherChildren = header.children && header.children.length > 0;
+      if (!hasTitle && !hasOtherChildren) {
+        header.classList.add('sd-header-collapsed');
+      }
+    }
+
+    // 3. Right: subtle wordmark + arrange button
+    const brand = doc.createElement('span');
+    brand.className = 'sd-brand-mark';
+    brand.textContent = 'SummitDesk';
+    rightZone.append(brand);
+
+    const arrangeZone = inner.querySelector('.hearth-arrange-zone');
+    if (arrangeZone) {
+      const oldToolbar = arrangeZone.parentElement;
+      rightZone.append(arrangeZone);
+      if (oldToolbar?.classList?.contains('hearth-toolbar') && (!oldToolbar.children || oldToolbar.children.length === 0)) {
+        oldToolbar.classList.add('sd-toolbar-collapsed');
+      }
+    }
+
+    inner.prepend(topbar);
+  };
   const previousRender = En.prototype.render;
-  En.prototype.render = function (...args) { const result = previousRender.apply(this, args); applyTitle(this); return result; };
+  En.prototype.render = function (...args) {
+    const result = previousRender.apply(this, args);
+    applyTitle(this);
+    applyCompactTopbar(this);
+    return result;
+  };
   bs.prototype.maybeRefreshOnFocus = function (leaf) {
     if (!(leaf?.view instanceof En)) return;
     this.seenActiveHomeLeaves?.add(leaf);

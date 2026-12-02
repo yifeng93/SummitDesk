@@ -176,6 +176,24 @@
         showNotice('已复制口令，直接粘贴到 Claudian 发送即可生成提案。');
       });
 
+      const rebuildBtn = topActions.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: '重建总目录',
+        attr: { type: 'button', title: '根据正式文档与附件重建 _wiki/index.md' }
+      });
+      rebuildBtn.addEventListener('click', async () => {
+        try {
+          if (ctx?.plugin?.wikiScaffold?.rebuildWikiIndex) {
+            await ctx.plugin.wikiScaffold.rebuildWikiIndex();
+            showNotice('已重建 _wiki/index.md 全局总目录。');
+          } else {
+            showNotice('总目录服务尚未就绪。');
+          }
+        } catch (error) {
+          showNotice(`重建总目录失败：${error.message}`, 7000);
+        }
+      });
+
       const refreshBtn = topActions.createEl('button', {
         cls: 'sd-icon-btn',
         text: '↻',
@@ -395,6 +413,7 @@
           });
           await writeVaultText(vault, logPath, nextLog);
           await vault.adapter.remove(selected.filePath);
+          try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
 
           showNotice(`入库完成：执行 ${applied.length} 个动作，已归档原素材并清理提案。`);
           st.selectedPath = '';

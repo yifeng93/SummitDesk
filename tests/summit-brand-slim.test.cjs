@@ -15,9 +15,11 @@ test('manifest.json sets summit-desk desktop-only identity', () => {
   assert.equal(manifest.isDesktopOnly, true);
 });
 
-test('defaults.json defines slim 日常工作台 (4 cards) + 审批中心 (1 card) without new-note/toolbar bloat', () => {
+test('defaults.json defines slim 日常工作台 (4 cards) + 审批中心 (1 card) with ultra-thin header defaults', () => {
   const defaults = JSON.parse(fs.readFileSync(path.join(root, 'resources/defaults.json'), 'utf8'));
   assert.equal(defaults.lastSeenVersion, '0.1.0');
+  assert.equal(defaults.showTitle, false);
+  assert.equal(defaults.compact, true);
   assert.equal(defaults.showNewNoteButton, false);
   assert.deepEqual(defaults.homeToolbarActions, []);
   assert.deepEqual(defaults.mobileActionButtons, []);
@@ -30,6 +32,8 @@ test('defaults.json defines slim 日常工作台 (4 cards) + 审批中心 (1 car
   assert.equal(defaults.dashboards[0].cards[3].feishuTasks.viewMode, 'agenda');
   assert.equal(defaults.dashboards[0].cards[3].fh, 640);
   assert.equal(defaults.dashboards[1].name, '审批中心');
+  assert.equal(defaults.dashboards[1].fitToPage, true);
+  assert.equal(defaults.dashboards[1].cards[0].fh, 760);
   assert.deepEqual(
     defaults.dashboards[1].cards.map(c => c.kind),
     ['wiki-approval']

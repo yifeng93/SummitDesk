@@ -58,3 +58,93 @@ test('release notes preserve the shared 2.2.0 entry and insert a sorted fallback
  const patched=harness([{version:'2.1.9'},{version:'2.2.2'}]).releaseNotes;
  assert.deepEqual(Array.from(patched,entry=>entry.version),['2.2.2','2.2.0','2.1.9']);
 });
+
+test('En.prototype.render packs switcher, compact search bar, subtle SummitDesk mark, and arrange button into single .sd-topbar row outside arrangeMode',()=>{
+  const {JSDOM}=require('jsdom');
+  const dom=new JSDOM('<!doctype html><html><body></body></html>');
+  const {document}=dom.window;
+  const h=harness();
+  const buildDome=(view,arrangeMode=false)=>{
+    view.arrangeMode=arrangeMode;
+    view.plugin.settings={
+      showTitle:false,
+      showSearch:true,
+      searchPlaceholder:'',
+      dashboards:[{id:'d1',name:'日常工作台'},{id:'d2',name:'审批中心'},{id:'d3',name:'社群'}],
+      activeDashboardId:'d1'
+    };
+    const root=document.createElement('div');
+    root.className='hearth-view';
+    const inner=document.createElement('div');
+    inner.className='hearth-inner';
+    const swZone=document.createElement('div');
+    swZone.className='hearth-dash-switcher-zone';
+    const sw=document.createElement('div');
+    sw.className='hearth-dash-switcher';
+    for(const num of ['1','2','3']){
+      const b=document.createElement('button');
+      b.className='hearth-dash-btn';
+      b.textContent=num;
+      sw.append(b);
+    }
+    swZone.append(sw);
+    const header=document.createElement('div');
+    header.className='hearth-header';
+    const searchWrap=document.createElement('div');
+    searchWrap.className='hearth-search-wrap';
+    const searchCol=document.createElement('div');
+    searchCol.className='hearth-search-col';
+    const search=document.createElement('div');
+    search.className='hearth-search';
+    const inp=document.createElement('input');
+    inp.className='hearth-search-input';
+    inp.placeholder='在库中搜索…';
+    search.append(inp);
+    const filters=document.createElement('div');
+    filters.className='hearth-filters';
+    searchCol.append(search,filters);
+    searchWrap.append(searchCol);
+    header.append(searchWrap);
+    const dash=document.createElement('div');
+    dash.className='hearth-dashboard';
+    const toolbar=document.createElement('div');
+    toolbar.className=arrangeMode?'hearth-toolbar is-arranging':'hearth-toolbar';
+    const arrangeZone=document.createElement('div');
+    arrangeZone.className='hearth-arrange-zone';
+    const toolBtn=document.createElement('button');
+    toolBtn.className='hearth-tool-btn';
+    arrangeZone.append(toolBtn);
+    toolbar.append(arrangeZone);
+    dash.append(toolbar);
+    inner.append(swZone,header,dash);
+    root.append(inner);
+    view.contentEl=root;
+    view.render();
+    return root;
+  };
+
+  const view=new h.View();
+  const root=buildDome(view,false);
+  assert.ok(root.classList.contains('sd-topbar-enabled'));
+  const topbar=root.querySelector('.sd-topbar');
+  assert.ok(topbar,'expected .sd-topbar');
+  assert.equal(root.querySelector('.hearth-inner').firstElementChild,topbar);
+  assert.deepEqual(
+    [...topbar.querySelectorAll('.sd-topbar-left .sd-dash-btn-label')].map(el=>el.textContent),
+    ['日常工作台','审批中心','社群']
+  );
+  const inp=topbar.querySelector('.sd-topbar-center .hearth-search-input');
+  assert.ok(inp);
+  assert.match(inp.placeholder,/搜索.*>/);
+  const brand=topbar.querySelector('.sd-topbar-right .sd-brand-mark');
+  assert.equal(brand?.textContent,'SummitDesk');
+  assert.ok(topbar.querySelector('.sd-topbar-right .hearth-arrange-zone'));
+  assert.ok(root.querySelector('.hearth-header')?.classList.contains('sd-header-collapsed'));
+  assert.ok(root.querySelector('.hearth-toolbar')?.classList.contains('sd-toolbar-collapsed'));
+
+  // arrangeMode leaves native toolbar intact
+  const editView=new h.View();
+  const editRoot=buildDome(editView,true);
+  assert.equal(editRoot.querySelector('.sd-topbar'),null);
+  assert.equal(editRoot.classList.contains('sd-topbar-enabled'),false);
+});

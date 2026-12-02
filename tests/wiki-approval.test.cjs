@@ -238,7 +238,13 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
 
   const { def } = registered.get('wiki-approval');
   assert.ok(def);
+  let rebuildIndexCalls = 0;
   const ctx = {
+    plugin: {
+      wikiScaffold: {
+        rebuildWikiIndex: async () => { rebuildIndexCalls++; }
+      }
+    },
     app: {
       vault,
       metadataCache: {
@@ -249,6 +255,12 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
   const card = def.templates[0].build();
   const container = document.body.createDiv();
   await def.render(ctx, card, container);
+
+  const rebuildBtn = [...container.querySelectorAll('button')].find(b => b.textContent.includes('重建总目录'));
+  assert.ok(rebuildBtn, 'expected rebuild wiki index button in approval toolbar');
+  rebuildBtn.click();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(rebuildIndexCalls, 1);
 
   // Left panel lists inbox + 3 staging proposals, right panel renders prop-1 diff & conflict banner
   assert.match(container.textContent, /口述1\.txt/);
@@ -281,6 +293,7 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
   assert.match(disk.get('后勤/供应商/红黑榜.md'), /供应商A：暂停合作/);
   assert.match(disk.get('后勤/供应商/_项目总览.md'), /- \[\[复盘记录\]\]/);
   assert.match(disk.get('_wiki/log.md'), /口述1\.txt/);
+  assert.equal(rebuildIndexCalls, 2, 'approving proposal should auto-rebuild _wiki/index.md');
 
   // Test Rewrite on prop-2 (now selected or click prop-2)
   const prop2Row = [...container.querySelectorAll('.sd-approval-queue-item')].find(el => el.textContent.includes('待重编提案'));

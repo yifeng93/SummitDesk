@@ -1,6 +1,6 @@
 {
   "title": "SummitDesk",
-  "showTitle": true,
+  "showTitle": false,
   "logo": "",
   "logoIcon": "",
   "tabIcon": "",
@@ -37,7 +37,7 @@
   "openFromOutside": "same",
   "lowPower": false,
   "lowPowerBackgroundColor": "#4a4459",
-  "compact": false,
+  "compact": true,
   "arrangeButtonVisibility": "always",
   "dashboardSwitcherVisibility": "always",
   "cardOpacity": 0.5,
@@ -140,11 +140,11 @@
           "fx": 0,
           "fw": 1,
           "fy": 0,
-          "fh": 680,
+          "fh": 760,
           "wikiApproval": {}
         }
       ],
-      "fitToPage": false
+      "fitToPage": true
     }
   ],
   "activeDashboardId": "dash-summit-daily",

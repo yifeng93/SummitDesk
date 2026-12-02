@@ -16,6 +16,15 @@
     }
   }
 
+  function kindLabel(kind) {
+    if (typeof PROJECT_KIND_LABELS !== 'undefined' && PROJECT_KIND_LABELS[kind]) {
+      return PROJECT_KIND_LABELS[kind];
+    }
+    if (kind === 'direction') return '长期主题';
+    if (kind === 'asset') return '可复用模块';
+    return '活动/项目';
+  }
+
   class QuickUpdateProjectModal extends re.Modal {
     constructor(app, projectItem, core, onSaved) {
       super(app);
@@ -31,6 +40,7 @@
         summary: this.projectItem.summary || '',
         progress: this.projectItem.progress || '',
         nextStep: this.projectItem.nextStep || '',
+        projectKind: this.core.normalizeProjectKind ? this.core.normalizeProjectKind(this.projectItem.projectKind) : (this.projectItem.projectKind || 'initiative'),
         status: this.projectItem.status || '进行中',
         pinned: Boolean(this.projectItem.pinned)
       };
@@ -43,6 +53,12 @@
       });
       new re.Setting(this.contentEl).setName('下一步计划 (next_step)').addText((t) => {
         t.setValue(draft.nextStep).onChange((v) => { draft.nextStep = v; });
+      });
+      new re.Setting(this.contentEl).setName('项目类型 (project_kind)').addDropdown((dd) => {
+        dd.addOption('direction', '长期主题 (direction)');
+        dd.addOption('initiative', '活动/项目 (initiative)');
+        dd.addOption('asset', '可复用模块 (asset)');
+        dd.setValue(draft.projectKind).onChange((v) => { draft.projectKind = v; });
       });
       new re.Setting(this.contentEl).setName('项目状态 (status)').addDropdown((dd) => {
         for (const s of PROJECT_STATUS_ORDER) dd.addOption(s, s);
@@ -57,6 +73,7 @@
         .onClick(async () => {
           try {
             await this.app.fileManager.processFrontMatter(this.projectItem.file, (fm) => {
+              fm.project_kind = draft.projectKind;
               fm.status = draft.status;
               fm.pinned = draft.pinned;
               fm.summary = draft.summary;
@@ -65,7 +82,7 @@
               fm.updated = this.core.formatLocalDate();
             });
             this.close();
-            this.onSaved?.();
+            await this.onSaved?.();
           } catch (error) {
             new re.Notice(`保存项目更新失败：${error.message}`);
           }
@@ -83,6 +100,7 @@
       const cfg = card?.deptProjects || {};
       st = {
         statusFilter: 'all',
+        kindFilter: 'all',
         showArchived: Boolean(cfg.showArchived),
         viewMode: cfg.viewMode === 'list' ? 'list' : 'cards',
         sortBy: cfg.sortBy || 'default',
@@ -204,7 +222,27 @@
       });
       newProjBtn.addEventListener('click', () => ctx?.plugin?.wikiScaffold?.openProjectModal?.(deptFolder));
 
+      const kindBar = root.createDiv({ cls: 'sd-pill-group sd-kind-filter' });
+      for (const opt of [
+        { id: 'all', label: '全部类型' },
+        { id: 'direction', label: '长期主题' },
+        { id: 'initiative', label: '活动/项目' },
+        { id: 'asset', label: '可复用模块' }
+      ]) {
+        const kBtn = kindBar.createEl('button', {
+          cls: `sd-pill${st.kindFilter === opt.id ? ' is-active' : ''}`,
+          text: opt.label,
+          attr: { type: 'button' }
+        });
+        kBtn.addEventListener('click', () => {
+          st.kindFilter = opt.id;
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        });
+      }
+
       const visible = allProjects.filter((p) => {
+        if (st.kindFilter !== 'all' && p.projectKind !== st.kindFilter) return false;
         if (st.statusFilter !== 'all') return p.status === st.statusFilter;
         if (!st.showArchived && p.status === '已归档') return false;
         return true;
@@ -232,6 +270,8 @@
         titleBtn.addEventListener('click', () => openVaultFile(ctx, rawFile));
 
         const headRight = head.createDiv({ cls: 'sd-project-head-right' });
+        const projKind = proj.projectKind || 'initiative';
+        headRight.createSpan({ cls: `sd-kind-badge sd-kind-${projKind}`, text: kindLabel(projKind) });
         headRight.createSpan({ cls: `sd-status-badge ${statusClass(proj.status)}`, text: proj.status });
 
         const editBtn = headRight.createEl('button', {
@@ -241,7 +281,8 @@
         });
         editBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          new QuickUpdateProjectModal(ctx.app, { ...proj, file: rawFile }, core, () => {
+          new QuickUpdateProjectModal(ctx.app, { ...proj, file: rawFile }, core, async () => {
+            try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
             containerEl.empty();
             cardDef.render(ctx, card, containerEl);
           }).open();
@@ -276,6 +317,7 @@
                 const existingLinks = Array.isArray(rawFile.cache.links) ? rawFile.cache.links : [];
                 rawFile.cache.links = [...existingLinks, ...proj.unlinkedAttachments.map(a => ({ link: a.name }))];
               }
+              try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
               if (typeof re !== 'undefined' && re.Notice) new re.Notice(`已同步 ${proj.unlinkedAttachments.length} 个附件双链至 ${rawFile.basename}。`);
               containerEl.empty();
               cardDef.render(ctx, card, containerEl);
