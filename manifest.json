@@ -1,0 +1,10 @@
+{
+  "id": "summit-desk",
+  "name": "SummitDesk",
+  "version": "0.1.0",
+  "minAppVersion": "1.12.2",
+  "description": "Obsidian 桌面端个人日常工作台：飞书日历与任务工作区、部门仪表盘与 Wiki/LLM 知识库契约。基于 Hearth / Carrot Home 定制。",
+  "author": "SummitDesk (fork of carrot-home / ondreu/hearth)",
+  "authorUrl": "https://github.com/ondreu",
+  "isDesktopOnly": true
+}
