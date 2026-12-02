@@ -149,3 +149,22 @@ test('summit-brand-and-slim prunes picker without removing ls/Jo, skips sample n
   assert.ok(sandbox.aD.summit, 'expected aD.summit category icon');
   assert.equal(ua.settings.about.heading, '关于 SummitDesk');
 });
+
+test('src/styles/summit.css satisfies gemini-frontend-design tokens, focus-visible, no-wrap guards, and zero transition:all', () => {
+  const css = fs.readFileSync(path.join(root, 'src/styles/summit.css'), 'utf8');
+  assert.doesNotMatch(css, /transition\s*:\s*all\b/i, 'must not use transition: all');
+  assert.match(css, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
+  assert.match(css, /--sd-ctrl-h:\s*28px/);
+  assert.match(css, /font-variant-numeric:\s*tabular-nums/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /\.sd-project-head-right\s*\{[^}]*flex-shrink:\s*0/);
+  assert.match(css, /\.sd-wiki-approval\b/);
+  assert.match(css, /\.sd-approval-detail-scroll\b/);
+  assert.match(css, /\.sd-approval-decision-bar\b/);
+  assert.match(css, /container-type:\s*inline-size/);
+  assert.match(css, /@container\s+sd-card\s*\(\s*max-width:\s*720px\s*\)/);
+  assert.match(css, /\.sd-skeleton-row\b/);
+  assert.match(css, /\.sd-task-item\.is-saving\b/);
+  assert.match(css, /\.sd-approval-conflict-banner[\s\S]*--color-orange/);
+  assert.match(css, /\.sd-approval-stale-banner[\s\S]*--text-error/);
+});

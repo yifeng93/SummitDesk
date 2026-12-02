@@ -64,6 +64,24 @@ test('wiki-approval-core validates target paths, applies edits, computes line di
   const prompt = core.buildRewritePrompt({ proposal_id: 'prop-1', filePath: '_待审批/prop-1.json' }, '请把预算拆成两篇');
   assert.match(prompt, /按批注重编/);
   assert.match(prompt, /_待审批\/prop-1\.json/);
+
+  // summarizeDiffStats & foldDiffRows
+  const longBefore = Array.from({ length: 30 }, (_, idx) => `line-${idx + 1}`).join('\n');
+  const longAfter = Array.from({ length: 30 }, (_, idx) => idx === 19 ? 'line-20-updated' : `line-${idx + 1}`).join('\n');
+  const longRows = core.computeLineDiff(longBefore, longAfter);
+  const stats = core.summarizeDiffStats(longRows);
+  assert.equal(stats.added, 1);
+  assert.equal(stats.removed, 1);
+  assert.equal(stats.unchanged, 29);
+
+  const folded = core.foldDiffRows(longRows, 3);
+  const foldHunks = folded.filter(r => r.kind === 'fold');
+  assert.equal(foldHunks.length, 2, 'should fold both leading and trailing unchanged spans');
+  assert.equal(foldHunks[0].count, 16); // lines 1..16 folded (17,18,19 visible before line 20)
+  assert.equal(foldHunks[1].count, 7);  // lines 24..30 folded (21,22,23 visible after line 20)
+
+  const createOnly = core.computeLineDiff('', 'a\nb\nc\nd\ne\nf\ng\nh\n');
+  assert.equal(core.foldDiffRows(createOnly, 3).some(r => r.kind === 'fold'), false);
 });
 
 test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves (deletes JSON + logs + archives + backlinks), rewrites, and rejects', async () => {
@@ -83,6 +101,7 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
     },
     createDiv(opts) { return this.createEl('div', opts); },
     createSpan(opts) { return this.createEl('span', opts); },
+    createElFallback: null,
     empty() { this.replaceChildren(); }
   });
 
@@ -92,6 +111,7 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
   const folders = new Set(['_收件箱', '_待审批', '_原始归档', '_wiki', '后勤/供应商']);
   const notices = [];
   const copied = [];
+  const modals = [];
   const registered = new Map();
 
   const existingVendorDoc = '---\ntype: decision\n---\n\n# 供应商红黑榜\n\n- 原记录\n';
@@ -212,6 +232,16 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
     globalThis: null,
     navigator: { clipboard: { writeText: async (t) => copied.push(t) } },
     re: {
+      Modal: class {
+        constructor(app) {
+          this.app = app;
+          this.modalEl = document.createElement('div');
+          this.titleEl = this.modalEl.createDiv();
+          this.contentEl = this.modalEl.createDiv();
+        }
+        open() { document.body.append(this.modalEl); modals.push(this); this.onOpen?.(); }
+        close() { this.onClose?.(); this.modalEl.remove(); }
+      },
       Setting: class {
         constructor(p) { this.el = p.createDiv(); }
         setName() { return this; }
@@ -266,7 +296,29 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
   assert.match(container.textContent, /口述1\.txt/);
   assert.match(container.textContent, /餐饮复盘与供应商降级/);
   assert.match(container.textContent, /与原推荐状态冲突/);
-  assert.ok(container.querySelector('.sd-diff-table'), 'visual diff table should render');
+  const diff = container.querySelector('.sd-diff-table');
+  assert.ok(diff, 'visual diff table should render');
+  assert.ok(container.querySelector('.sd-diff-stats'), 'action header should render +N/-M diff stats');
+  assert.ok(container.querySelector('.sd-approval-detail-scroll'), 'scrollable detail wrapper should exist');
+  assert.ok(container.querySelector('.sd-approval-decision-bar'), 'sticky decision bar should exist');
+
+  // Clicking inbox item opens source preview modal
+  const inboxItem = container.querySelector('.sd-approval-inbox-item.is-clickable');
+  assert.ok(inboxItem, 'inbox item should be clickable for preview');
+  inboxItem.click();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(modals.length, 1);
+  assert.match(modals[0].contentEl.textContent, /供应商A本次迟到2小时/);
+  modals[0].close();
+
+  // Clicking rewrite with empty feedback opens collapsible rewrite drawer without writing JSON
+  const rewriteDrawer = container.querySelector('.sd-approval-rewrite-drawer');
+  assert.ok(rewriteDrawer, 'collapsible rewrite drawer should exist');
+  assert.equal(rewriteDrawer.hidden, true);
+  const openRewriteBtn = [...container.querySelectorAll('button')].find(b => b.textContent.includes('打回重编'));
+  openRewriteBtn.click();
+  assert.equal(rewriteDrawer.hidden, false);
+  assert.equal(JSON.parse(disk.get('_待审批/prop-1.json')).status, 'pending');
 
   // Simulate stale conflict on disk for prop-1 before approve
   disk.set('后勤/供应商/红黑榜.md', existingVendorDoc + '\n<!-- 外部修改 -->\n');
@@ -331,4 +383,99 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
   const edEl = document.body.createDiv();
   def.renderEditor(edEl, { card, opts: { save() {} } });
   assert.ok(edEl.querySelectorAll('input').length >= 1);
+});
+
+test('wiki-approval folds long unchanged diffs inline and supports ArrowDown queue nav + Ctrl/Cmd+Enter rewrite', async () => {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://vault.invalid/' });
+  const { window } = dom;
+  const { document, Element } = window;
+  Object.assign(Element.prototype, {
+    createEl(tag, opts = {}) {
+      const el = document.createElement(tag);
+      if (typeof opts === 'string') opts = { cls: opts };
+      if (opts.cls) el.className = opts.cls;
+      if (opts.text != null) el.textContent = opts.text;
+      for (const [k, v] of Object.entries(opts.attr || {})) el.setAttribute(k, v);
+      for (const k of ['type', 'value', 'placeholder']) if (opts[k] != null) el[k] = opts[k];
+      this.append(el);
+      return el;
+    },
+    createDiv(opts) { return this.createEl('div', opts); },
+    createSpan(opts) { return this.createEl('span', opts); },
+    empty() { this.replaceChildren(); }
+  });
+
+  const core = createWikiApprovalCore();
+  const baseDoc = Array.from({ length: 24 }, (_, idx) => `row-${idx + 1}`).join('\n');
+  const nextDoc = baseDoc.replace('row-20', 'row-20-modified');
+  const disk = new Map();
+  disk.set('社群/活动/记录.md', baseDoc);
+  disk.set('_待审批/p1.json', JSON.stringify({
+    proposal_id: 'p1',
+    status: 'pending',
+    source_file: '_收件箱/1.txt',
+    source_summary: '第一条长文档变更',
+    actions: [{ action_id: 'a1', operation: 'UPDATE', target_path: '社群/活动/记录.md', original_sha256: core.sha256Text(baseDoc), proposed_content: nextDoc, enabled: true }]
+  }));
+  disk.set('_待审批/p2.json', JSON.stringify({
+    proposal_id: 'p2',
+    status: 'pending',
+    source_file: '_收件箱/2.txt',
+    source_summary: '第二条提案',
+    actions: [{ action_id: 'a2', operation: 'CREATE', target_path: '社群/活动/新.md', proposed_content: '# New\n', enabled: true }]
+  }));
+
+  const vault = {
+    adapter: {
+      exists: async (p) => disk.has(p) || p === '_待审批' || p === '_收件箱',
+      read: async (p) => disk.get(p),
+      write: async (p, c) => { disk.set(p, c); },
+      list: async (dir) => ({ files: [...disk.keys()].filter(k => k.startsWith(dir + '/')), folders: [] })
+    }
+  };
+  const registered = new Map();
+  const sandbox = {
+    window, document, globalThis: null,
+    navigator: { clipboard: { writeText: async () => {} } },
+    re: {
+      Modal: class { constructor(a) { this.app = a; this.modalEl = document.createElement('div'); this.titleEl = this.modalEl.createDiv(); this.contentEl = this.modalEl.createDiv(); } open() {} close() {} },
+      Notice: class {},
+      normalizePath: p => p,
+      setIcon(el, name) { el.setAttribute('data-icon', name); }
+    },
+    WIKI_EXCLUDED_DIRS, createWikiContractCore, createWikiApprovalCore,
+    summitRegisterCard(def) { registered.set(def.kind, def); return def; },
+    console, setTimeout, clearTimeout
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/wiki-approval-card.js'), 'utf8'), sandbox);
+
+  const def = registered.get('wiki-approval');
+  const container = document.body.createDiv();
+  await def.render({ app: { vault } }, def.templates[0].build(), container);
+
+  // Folded diff hunk bar renders and expands inline on click
+  const foldBtn = container.querySelector('.sd-diff-fold-row');
+  assert.ok(foldBtn, 'long unchanged diff should render collapsible fold row');
+  assert.match(container.textContent, /\+1/);
+  assert.match(container.textContent, /-1/);
+  foldBtn.click();
+  assert.equal(container.querySelector('.sd-diff-fold-row'), null);
+  assert.equal(container.querySelector('.sd-diff-text')?.textContent, 'row-1');
+
+  // ArrowDown on queue item switches selection to p2
+  const firstQ = container.querySelector('.sd-approval-queue-item.is-selected');
+  firstQ.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(container.querySelector('.sd-approval-d-title').textContent, /第二条提案/);
+
+  // Ctrl+Enter inside feedback box submits rewrite
+  const fb = container.querySelector('.sd-approval-feedback');
+  fb.value = '快捷键打回测试';
+  fb.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+  await new Promise(r => setTimeout(r, 25));
+  const savedP2 = JSON.parse(disk.get('_待审批/p2.json'));
+  assert.equal(savedP2.status, 'needs_rewrite');
+  assert.equal(savedP2.feedback_history[0].feedback, '快捷键打回测试');
 });

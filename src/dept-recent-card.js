@@ -98,17 +98,31 @@
       const list = root.createDiv({ cls: 'sd-recent-list' });
       for (const note of items) {
         const inactive = note.validity !== 'current';
-        const row = list.createDiv({ cls: `sd-recent-row${inactive ? ' sd-note-inactive' : ''}` });
+        const targetFile = note.file?.fileRef || note.file;
+        const row = list.createDiv({
+          cls: `sd-recent-row${inactive ? ' sd-note-inactive' : ''}`,
+          attr: { role: 'button', tabindex: '0', title: note.basename }
+        });
         const left = row.createDiv({ cls: 'sd-recent-main' });
         const titleBtn = left.createEl('button', {
           cls: 'sd-recent-title',
           text: note.basename,
-          attr: { type: 'button' }
+          attr: { type: 'button', title: note.basename }
         });
-        titleBtn.addEventListener('click', () => openVaultFile(ctx, note.file?.fileRef || note.file));
+        titleBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
+        row.addEventListener('click', (e) => {
+          if (e.target?.closest?.('button')) return;
+          openVaultFile(ctx, targetFile);
+        });
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openVaultFile(ctx, targetFile);
+          }
+        });
 
         const badges = row.createDiv({ cls: 'sd-recent-badges' });
-        if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project });
+        if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project, attr: { title: note.project } });
         badges.createSpan({ cls: 'sd-type-badge', text: note.type });
         if (inactive) {
           badges.createSpan({

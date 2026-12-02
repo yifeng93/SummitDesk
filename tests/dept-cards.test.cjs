@@ -344,6 +344,9 @@ test('dept-projects filters by project_kind, renders kind badges, and persists p
 
   await def.render(env.ctx, card, container);
   assert.equal(container.querySelectorAll('.sd-kind-badge').length, 3);
+  assert.ok(container.querySelector('.sd-status-filter.sd-seg-group'), 'status filters should use connected segmented group');
+  assert.ok(container.querySelector('.sd-kind-filter.sd-seg-group'), 'kind filters should use connected segmented group');
+  assert.ok(container.querySelector('.sd-project-title')?.getAttribute('title'), 'project title should expose hover tooltip');
 
   const assetFilterBtn = [...container.querySelectorAll('.sd-kind-filter button')].find(b => b.textContent.includes('可复用模块'));
   assert.ok(assetFilterBtn, 'expected project_kind filter pill for 可复用模块');
@@ -362,6 +365,46 @@ test('dept-projects filters by project_kind, renders kind badges, and persists p
   const saveBtn = [...modal.contentEl.querySelectorAll('button')].find(b => b.textContent.includes('保存'));
   saveBtn.click();
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(files[2].cache.frontmatter.project_kind, 'direction');
+  assert.ok(files[2].cache.frontmatter.project_kind === 'direction');
   assert.ok(env.getRebuildIndexCalls() >= 1);
+});
+
+test('whole-row clicks on .sd-subnote-row and .sd-recent-row open target files cleanly', async () => {
+  const files = [
+    {
+      path: '社群/会员成长/_项目总览.md',
+      basename: '_项目总览',
+      extension: 'md',
+      stat: { mtime: 200 },
+      cache: { frontmatter: { type: 'project_overview', project: '会员成长', status: '进行中' } }
+    },
+    {
+      path: '社群/会员成长/积分规则.md',
+      basename: '积分规则',
+      extension: 'md',
+      stat: { mtime: 300 },
+      cache: { frontmatter: { type: 'decision', project: '会员成长', validity: 'current', updated: '2026-12-02' } }
+    }
+  ];
+
+  const env = makeEnv(files);
+  const { def: projDef } = env.registered.get('dept-projects');
+  const pContainer = env.document.body.createDiv();
+  await projDef.render(env.ctx, { kind: 'dept-projects', deptProjects: { departmentFolder: '社群', viewMode: 'cards', sortBy: 'default', showArchived: false } }, pContainer);
+  pContainer.querySelector('.sd-subnotes-badge').click();
+  const subRow = pContainer.querySelector('.sd-subnote-row');
+  assert.ok(subRow);
+  subRow.click();
+  assert.equal(env.openedFiles.length, 1);
+  assert.equal(env.openedFiles[0], '社群/会员成长/积分规则.md');
+
+  const { def: recDef } = env.registered.get('dept-recent');
+  const rContainer = env.document.body.createDiv();
+  await recDef.render(env.ctx, { kind: 'dept-recent', deptRecent: { departmentFolder: '社群', count: 12 } }, rContainer);
+  const recRow = rContainer.querySelector('.sd-recent-row');
+  assert.ok(recRow);
+  assert.equal(recRow.querySelector('.sd-recent-title')?.getAttribute('title'), '积分规则');
+  recRow.click();
+  assert.equal(env.openedFiles.length, 2);
+  assert.equal(env.openedFiles[1], '社群/会员成长/积分规则.md');
 });

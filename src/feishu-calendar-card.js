@@ -200,7 +200,10 @@ function ensureSummitFeishuServices(plugin) {
       });
 
       const body = root.createDiv({ cls: 'sd-cal-body' });
-      const loadingEl = body.createDiv({ cls: 'sd-loading', text: '正在同步飞书日程…' });
+      const loadingEl = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在同步飞书日程' } });
+      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+      loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
 
       const now = new Date();
       const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
@@ -237,31 +240,36 @@ function ensureSummitFeishuServices(plugin) {
           const isDeclined = ev.self_attendee_status === 'decline';
           const isNow = !bounds.isAllDay && nowMs >= bounds.startMs && nowMs <= bounds.endMs;
           const isSoon = !bounds.isAllDay && !isNow && bounds.startMs > nowMs && bounds.startMs - nowMs <= 30 * 60 * 1000;
+          const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
           const rowCls = ['sd-cal-event'];
           if (isDeclined) rowCls.push('sd-cal-declined');
           if (isNow) rowCls.push('sd-cal-now');
           else if (isSoon) rowCls.push('sd-cal-soon');
+          if (targetUrl) rowCls.push('is-clickable');
 
-          const row = parent.createDiv({ cls: rowCls.join(' '), attr: { role: 'button', tabindex: '0' } });
+          const rowAttr = targetUrl
+            ? { role: 'button', tabindex: '0', title: '点击打开会议/日程链接' }
+            : {};
+          const row = parent.createDiv({ cls: rowCls.join(' '), attr: rowAttr });
           row.createDiv({ cls: 'sd-cal-bar' });
           const info = row.createDiv({ cls: 'sd-cal-info' });
           const top = info.createDiv({ cls: 'sd-cal-meta' });
           top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
           const rsvp = rsvpMeta(ev.self_attendee_status);
           top.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
-          info.createDiv({ cls: 'sd-cal-summary', text: ev.summary || '（无主题日程）' });
+          const summaryText = ev.summary || '（无主题日程）';
+          info.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
 
-          const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
-          const handleOpen = () => {
-            if (targetUrl) openExternalLink(targetUrl);
-          };
-          row.addEventListener('click', handleOpen);
-          row.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleOpen();
-            }
-          });
+          if (targetUrl) {
+            const handleOpen = () => openExternalLink(targetUrl);
+            row.addEventListener('click', handleOpen);
+            row.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOpen();
+              }
+            });
+          }
         };
 
         if (st.view === 'today') {

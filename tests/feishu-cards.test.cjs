@@ -140,6 +140,13 @@ test('feishu-calendar renders auth CTA when unauthorized and renders events with
               end_time: { date: '2026-12-02' },
               self_attendee_status: 'decline',
               app_link: 'https://applink.feishu.cn/event/2'
+            },
+            {
+              event_id: 'ev-3',
+              summary: '超长主题且无外部链接的本地日程安排用于测试悬停与不可点击态',
+              start_time: { date: '2026-12-02' },
+              end_time: { date: '2026-12-02' },
+              self_attendee_status: 'accept'
             }
           ])
         },
@@ -162,9 +169,12 @@ test('feishu-calendar renders auth CTA when unauthorized and renders events with
   const declinedRow = container.querySelector('.sd-cal-declined');
   assert.ok(declinedRow, 'declined event should have .sd-cal-declined');
 
-  // Click opens meeting_url directly without modal
+  // Click opens meeting_url directly without modal; events without targetUrl are not marked clickable
   const meetingEvent = [...container.querySelectorAll('.sd-cal-event')].find(el => el.textContent.includes('产品周会'));
-  assert.ok(meetingEvent);
+  const staticEvent = [...container.querySelectorAll('.sd-cal-event')].find(el => el.textContent.includes('超长主题'));
+  assert.ok(meetingEvent.classList.contains('is-clickable'));
+  assert.equal(staticEvent.classList.contains('is-clickable'), false);
+  assert.equal(staticEvent.querySelector('.sd-cal-summary')?.getAttribute('title'), '超长主题且无外部链接的本地日程安排用于测试悬停与不可点击态');
   meetingEvent.click();
   assert.deepEqual(openedUrls, ['https://vc.feishu.cn/j/12345']);
 
@@ -246,6 +256,7 @@ test('feishu-tasks renders Kanban/Agenda, quick-create with client_token, and UN
   const card = { kind: 'feishu-tasks', feishuTasks: { viewMode: 'kanban', focus: 'all', tasklistGuid: '' } };
   await def.render(ctx, card, container, { registerDomEvent() {} });
   assert.match(container.textContent, /编写周报/);
+  assert.ok(container.querySelector('.sd-focus-bar.sd-seg-group'), 'focus bar should use connected segmented group');
   assert.ok(container.querySelectorAll('.sd-kanban-col').length >= 5);
 
   // Switch to Agenda view

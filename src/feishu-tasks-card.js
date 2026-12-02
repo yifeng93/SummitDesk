@@ -159,8 +159,8 @@
         attr: { type: 'button', title: '刷新飞书任务' }
       });
 
-      // Quick focus pills
-      const focusBar = root.createDiv({ cls: 'sd-focus-bar' });
+      // Quick focus segmented bar
+      const focusBar = root.createDiv({ cls: 'sd-focus-bar sd-seg-group' });
       for (const pill of FOCUS_OPTIONS) {
         const pBtn = focusBar.createEl('button', {
           cls: `sd-pill${st.focus === pill.id ? ' is-active' : ''}`,
@@ -213,7 +213,11 @@
           });
         }
 
-        const cb = itemEl.createEl('input', { cls: 'sd-task-check', type: 'checkbox' });
+        const cb = itemEl.createEl('input', {
+          cls: 'sd-task-check',
+          type: 'checkbox',
+          attr: { 'aria-label': `完成任务：${task.summary}` }
+        });
         cb.checked = task.done;
         cb.addEventListener('change', async () => {
           const nextDone = cb.checked;
@@ -370,7 +374,11 @@
           return;
         }
         body.empty();
-        body.createDiv({ cls: 'sd-loading', text: '正在加载飞书任务…' });
+        const skel = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在加载飞书任务' } });
+        skel.createDiv({ cls: 'sd-skeleton-row' });
+        skel.createDiv({ cls: 'sd-skeleton-row' });
+        skel.createDiv({ cls: 'sd-skeleton-row' });
+        skel.createDiv({ cls: 'sd-skeleton-row is-short' });
         try {
           const [tasklists, rawTasks] = await Promise.all([
             services.api.listTasklists(),

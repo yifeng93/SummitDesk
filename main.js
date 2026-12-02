@@ -3681,7 +3681,10 @@ function ensureSummitFeishuServices(plugin) {
       });
 
       const body = root.createDiv({ cls: 'sd-cal-body' });
-      const loadingEl = body.createDiv({ cls: 'sd-loading', text: '正在同步飞书日程…' });
+      const loadingEl = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在同步飞书日程' } });
+      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+      loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
 
       const now = new Date();
       const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
@@ -3718,31 +3721,36 @@ function ensureSummitFeishuServices(plugin) {
           const isDeclined = ev.self_attendee_status === 'decline';
           const isNow = !bounds.isAllDay && nowMs >= bounds.startMs && nowMs <= bounds.endMs;
           const isSoon = !bounds.isAllDay && !isNow && bounds.startMs > nowMs && bounds.startMs - nowMs <= 30 * 60 * 1000;
+          const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
           const rowCls = ['sd-cal-event'];
           if (isDeclined) rowCls.push('sd-cal-declined');
           if (isNow) rowCls.push('sd-cal-now');
           else if (isSoon) rowCls.push('sd-cal-soon');
+          if (targetUrl) rowCls.push('is-clickable');
 
-          const row = parent.createDiv({ cls: rowCls.join(' '), attr: { role: 'button', tabindex: '0' } });
+          const rowAttr = targetUrl
+            ? { role: 'button', tabindex: '0', title: '点击打开会议/日程链接' }
+            : {};
+          const row = parent.createDiv({ cls: rowCls.join(' '), attr: rowAttr });
           row.createDiv({ cls: 'sd-cal-bar' });
           const info = row.createDiv({ cls: 'sd-cal-info' });
           const top = info.createDiv({ cls: 'sd-cal-meta' });
           top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
           const rsvp = rsvpMeta(ev.self_attendee_status);
           top.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
-          info.createDiv({ cls: 'sd-cal-summary', text: ev.summary || '（无主题日程）' });
+          const summaryText = ev.summary || '（无主题日程）';
+          info.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
 
-          const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
-          const handleOpen = () => {
-            if (targetUrl) openExternalLink(targetUrl);
-          };
-          row.addEventListener('click', handleOpen);
-          row.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleOpen();
-            }
-          });
+          if (targetUrl) {
+            const handleOpen = () => openExternalLink(targetUrl);
+            row.addEventListener('click', handleOpen);
+            row.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOpen();
+              }
+            });
+          }
         };
 
         if (st.view === 'today') {
@@ -3961,8 +3969,8 @@ function ensureSummitFeishuServices(plugin) {
         attr: { type: 'button', title: '刷新飞书任务' }
       });
 
-      // Quick focus pills
-      const focusBar = root.createDiv({ cls: 'sd-focus-bar' });
+      // Quick focus segmented bar
+      const focusBar = root.createDiv({ cls: 'sd-focus-bar sd-seg-group' });
       for (const pill of FOCUS_OPTIONS) {
         const pBtn = focusBar.createEl('button', {
           cls: `sd-pill${st.focus === pill.id ? ' is-active' : ''}`,
@@ -4015,7 +4023,11 @@ function ensureSummitFeishuServices(plugin) {
           });
         }
 
-        const cb = itemEl.createEl('input', { cls: 'sd-task-check', type: 'checkbox' });
+        const cb = itemEl.createEl('input', {
+          cls: 'sd-task-check',
+          type: 'checkbox',
+          attr: { 'aria-label': `完成任务：${task.summary}` }
+        });
         cb.checked = task.done;
         cb.addEventListener('change', async () => {
           const nextDone = cb.checked;
@@ -4172,7 +4184,11 @@ function ensureSummitFeishuServices(plugin) {
           return;
         }
         body.empty();
-        body.createDiv({ cls: 'sd-loading', text: '正在加载飞书任务…' });
+        const skel = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在加载飞书任务' } });
+        skel.createDiv({ cls: 'sd-skeleton-row' });
+        skel.createDiv({ cls: 'sd-skeleton-row' });
+        skel.createDiv({ cls: 'sd-skeleton-row' });
+        skel.createDiv({ cls: 'sd-skeleton-row is-short' });
         try {
           const [tasklists, rawTasks] = await Promise.all([
             services.api.listTasklists(),
@@ -5764,7 +5780,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
       // Header controls
       const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-dept-toolbar' });
-      const filters = toolbar.createDiv({ cls: 'sd-pill-group' });
+      const filters = toolbar.createDiv({ cls: 'sd-seg-group sd-status-filter' });
       for (const opt of [
         { id: 'all', label: '全部' },
         { id: '进行中', label: '进行中' },
@@ -5825,7 +5841,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       });
       newProjBtn.addEventListener('click', () => ctx?.plugin?.wikiScaffold?.openProjectModal?.(deptFolder));
 
-      const kindBar = root.createDiv({ cls: 'sd-pill-group sd-kind-filter' });
+      const kindBar = root.createDiv({ cls: 'sd-seg-group sd-kind-filter' });
       for (const opt of [
         { id: 'all', label: '全部类型' },
         { id: 'direction', label: '长期主题' },
@@ -5865,10 +5881,11 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         const item = listContainer.createDiv({ cls: 'sd-project-card' });
         const head = item.createDiv({ cls: 'sd-project-head' });
 
+        const titleText = `${proj.pinned ? '📌 ' : ''}${proj.project}`;
         const titleBtn = head.createEl('button', {
           cls: 'sd-project-title',
-          text: `${proj.pinned ? '📌 ' : ''}${proj.project}`,
-          attr: { type: 'button' }
+          text: titleText,
+          attr: { type: 'button', title: proj.project }
         });
         titleBtn.addEventListener('click', () => openVaultFile(ctx, rawFile));
 
@@ -5891,9 +5908,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           }).open();
         });
 
-        if (proj.summary) item.createDiv({ cls: 'sd-project-summary', text: proj.summary });
-        if (proj.progress) item.createDiv({ cls: 'sd-project-field', text: `进展：${proj.progress}` });
-        if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}` });
+        if (proj.summary) item.createDiv({ cls: 'sd-project-summary', text: proj.summary, attr: { title: proj.summary } });
+        if (proj.progress) item.createDiv({ cls: 'sd-project-field', text: `进展：${proj.progress}`, attr: { title: `进展：${proj.progress}` } });
+        if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}`, attr: { title: `下一步：${proj.nextStep}` } });
 
         const foot = item.createDiv({ cls: 'sd-project-foot' });
         const footLeft = foot.createDiv({ cls: 'sd-project-foot-left' });
@@ -5941,26 +5958,54 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页与附件' });
           } else {
             for (const sub of proj.subNotes) {
-              const subRow = drawer.createDiv({ cls: 'sd-subnote-row' });
+              const targetFile = sub.file?.fileRef || sub.file;
+              const subRow = drawer.createDiv({
+                cls: 'sd-subnote-row',
+                attr: { role: 'button', tabindex: '0', title: sub.basename }
+              });
               const linkBtn = subRow.createEl('button', {
                 cls: `sd-subnote-link${sub.validity !== 'current' ? ' sd-note-inactive' : ''}`,
                 text: sub.basename,
-                attr: { type: 'button' }
+                attr: { type: 'button', title: sub.basename }
               });
-              linkBtn.addEventListener('click', () => openVaultFile(ctx, sub.file?.fileRef || sub.file));
+              linkBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
+              subRow.addEventListener('click', (e) => {
+                if (e.target?.closest?.('button')) return;
+                openVaultFile(ctx, targetFile);
+              });
+              subRow.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openVaultFile(ctx, targetFile);
+                }
+              });
               subRow.createSpan({ cls: 'sd-type-badge', text: sub.type });
               if (sub.validity !== 'current') {
                 subRow.createSpan({ cls: 'sd-validity-badge', text: sub.validity === 'superseded' ? '已替代' : '已失效' });
               }
             }
             for (const att of proj.attachments || []) {
-              const attRow = drawer.createDiv({ cls: 'sd-subnote-row sd-attachment-row' });
+              const targetAtt = att.file?.fileRef || att.file;
+              const attRow = drawer.createDiv({
+                cls: 'sd-subnote-row sd-attachment-row',
+                attr: { role: 'button', tabindex: '0', title: att.name }
+              });
               const linkBtn = attRow.createEl('button', {
                 cls: 'sd-subnote-link',
                 text: att.name,
-                attr: { type: 'button' }
+                attr: { type: 'button', title: att.name }
               });
-              linkBtn.addEventListener('click', () => openVaultFile(ctx, att.file?.fileRef || att.file));
+              linkBtn.addEventListener('click', () => openVaultFile(ctx, targetAtt));
+              attRow.addEventListener('click', (e) => {
+                if (e.target?.closest?.('button')) return;
+                openVaultFile(ctx, targetAtt);
+              });
+              attRow.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openVaultFile(ctx, targetAtt);
+                }
+              });
               attRow.createSpan({ cls: 'sd-type-badge', text: att.ext.toUpperCase() });
               if (proj.unlinkedAttachments?.some(u => u.path === att.path)) {
                 attRow.createSpan({ cls: 'sd-validity-badge', text: '未挂链' });
@@ -6132,17 +6177,31 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       const list = root.createDiv({ cls: 'sd-recent-list' });
       for (const note of items) {
         const inactive = note.validity !== 'current';
-        const row = list.createDiv({ cls: `sd-recent-row${inactive ? ' sd-note-inactive' : ''}` });
+        const targetFile = note.file?.fileRef || note.file;
+        const row = list.createDiv({
+          cls: `sd-recent-row${inactive ? ' sd-note-inactive' : ''}`,
+          attr: { role: 'button', tabindex: '0', title: note.basename }
+        });
         const left = row.createDiv({ cls: 'sd-recent-main' });
         const titleBtn = left.createEl('button', {
           cls: 'sd-recent-title',
           text: note.basename,
-          attr: { type: 'button' }
+          attr: { type: 'button', title: note.basename }
         });
-        titleBtn.addEventListener('click', () => openVaultFile(ctx, note.file?.fileRef || note.file));
+        titleBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
+        row.addEventListener('click', (e) => {
+          if (e.target?.closest?.('button')) return;
+          openVaultFile(ctx, targetFile);
+        });
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openVaultFile(ctx, targetFile);
+          }
+        });
 
         const badges = row.createDiv({ cls: 'sd-recent-badges' });
-        if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project });
+        if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project, attr: { title: note.project } });
         badges.createSpan({ cls: 'sd-type-badge', text: note.type });
         if (inactive) {
           badges.createSpan({
@@ -6384,8 +6443,61 @@ function createWikiApprovalCore() {
     return `${block}${base}\n`;
   }
 
+  function summarizeDiffStats(rows) {
+    let added = 0;
+    let removed = 0;
+    let unchanged = 0;
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (r?.kind === 'insert') added++;
+      else if (r?.kind === 'delete') removed++;
+      else if (r?.kind === 'equal') unchanged++;
+    }
+    return { added, removed, unchanged };
+  }
+
+  function foldDiffRows(rows, contextLines = 3) {
+    const list = Array.isArray(rows) ? rows : [];
+    const ctx = Math.max(0, Number(contextLines) || 0);
+    if (!list.length || !list.some(r => r?.kind === 'insert' || r?.kind === 'delete')) {
+      return list;
+    }
+    if (list.length <= ctx * 2 + 2) return list;
+
+    const visible = new Array(list.length).fill(false);
+    for (let i = 0; i < list.length; i++) {
+      if (list[i]?.kind !== 'equal') {
+        const from = Math.max(0, i - ctx);
+        const to = Math.min(list.length - 1, i + ctx);
+        for (let k = from; k <= to; k++) visible[k] = true;
+      }
+    }
+
+    const out = [];
+    let hiddenBuf = [];
+    const flushHidden = () => {
+      if (!hiddenBuf.length) return;
+      if (hiddenBuf.length >= 4) {
+        out.push({ kind: 'fold', count: hiddenBuf.length, rows: hiddenBuf });
+      } else {
+        out.push(...hiddenBuf);
+      }
+      hiddenBuf = [];
+    };
+
+    for (let i = 0; i < list.length; i++) {
+      if (visible[i]) {
+        flushHidden();
+        out.push(list[i]);
+      } else {
+        hiddenBuf.push(list[i]);
+      }
+    }
+    flushHidden();
+    return out;
+  }
+
   function buildProcessInboxPrompt() {
-    return '处理新信息：请按 CLAUDE.md 和 @_wiki/CONVENTIONS.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
+    return '处理新信息：请按 @AGENTS.md、@_wiki/CONVENTIONS.md 与 @_wiki/index.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
   }
 
   function buildRewritePrompt(proposal, feedback) {
@@ -6400,6 +6512,8 @@ function createWikiApprovalCore() {
     parseProposalJson,
     checkActionStaleness,
     computeLineDiff,
+    summarizeDiffStats,
+    foldDiffRows,
     formatTimestamp,
     prependLogEntry,
     buildProcessInboxPrompt,
@@ -6434,6 +6548,26 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     if (typeof re !== 'undefined' && re.Notice) new re.Notice(msg, ms);
   }
 
+  function openInboxPreview(ctx, filePath, content) {
+    if (typeof re !== 'undefined' && typeof re.Modal === 'function' && ctx?.app) {
+      class InboxPreviewModal extends re.Modal {
+        onOpen() {
+          this.modalEl?.classList?.add('sd-modal');
+          this.titleEl?.setText?.(`收件箱预览：${filePath.split('/').pop()}`);
+          const pre = this.contentEl.createEl('pre', {
+            cls: 'sd-inbox-preview-body',
+            text: content || '（空文件）'
+          });
+          pre.textContent = content || '（空文件）';
+        }
+        onClose() { this.contentEl.empty(); }
+      }
+      new InboxPreviewModal(ctx.app).open();
+      return;
+    }
+    showNotice(`${filePath}：${String(content || '').slice(0, 120)}`, 8000);
+  }
+
   const cardStateMap = new WeakMap();
 
   function getState(card) {
@@ -6446,7 +6580,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         selectedPath: '',
         forceOverwrite: false,
         rejectArchive: false,
-        actionViewModes: new Map()
+        actionViewModes: new Map(),
+        expandedHunks: new Map(),
+        fullDiffKeys: new Set()
       };
       cardStateMap.set(card, st);
     }
@@ -6634,24 +6770,45 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           st.selectedPath = proposals[0].filePath;
         }
         const qList = leftPane.createDiv({ cls: 'sd-approval-queue' });
-        for (const prop of proposals) {
+        const selectProposalAt = async (idx, restoreFocus = false) => {
+          const target = proposals[idx];
+          if (!target) return;
+          st.selectedPath = target.filePath;
+          st.forceOverwrite = false;
+          containerEl.empty();
+          await cardDef.render(ctx, card, containerEl);
+          if (restoreFocus) {
+            const nextEl = containerEl.querySelector(`.sd-approval-queue-item[data-idx="${idx}"]`);
+            nextEl?.focus?.();
+          }
+        };
+        proposals.forEach((prop, idx) => {
           const hasConflict = prop.actions.some(a => Boolean(a.conflict_warning));
+          const titleStr = prop.source_summary || prop.proposal_id;
+          const subStr = `${prop.source_file || prop.proposal_id} · ${prop.actions.length} 个动作`;
           const qItem = qList.createDiv({
             cls: `sd-approval-queue-item${prop.filePath === st.selectedPath ? ' is-selected' : ''}`,
-            attr: { role: 'button', tabindex: '0' }
+            attr: { role: 'button', tabindex: '0', 'data-idx': String(idx), title: titleStr }
           });
           const qTop = qItem.createDiv({ cls: 'sd-approval-q-top' });
-          qTop.createSpan({ cls: 'sd-approval-q-title', text: prop.source_summary || prop.proposal_id });
+          qTop.createSpan({ cls: 'sd-approval-q-title', text: titleStr, attr: { title: titleStr } });
           if (hasConflict) qTop.createSpan({ cls: 'sd-badge-conflict', text: '冲突' });
           if (prop.status === 'needs_rewrite') qTop.createSpan({ cls: 'sd-badge-rewrite', text: '待重编' });
-          qItem.createDiv({ cls: 'sd-approval-q-sub', text: `${prop.source_file || prop.proposal_id} · ${prop.actions.length} 个动作` });
-          qItem.addEventListener('click', () => {
-            st.selectedPath = prop.filePath;
-            st.forceOverwrite = false;
-            containerEl.empty();
-            cardDef.render(ctx, card, containerEl);
+          qItem.createDiv({ cls: 'sd-approval-q-sub', text: subStr, attr: { title: subStr } });
+          qItem.addEventListener('click', () => selectProposalAt(idx, false));
+          qItem.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              selectProposalAt(Math.min(proposals.length - 1, idx + 1), true);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              selectProposalAt(Math.max(0, idx - 1), true);
+            } else if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              selectProposalAt(idx, true);
+            }
           });
-        }
+        });
       }
 
       leftPane.createDiv({ cls: 'sd-approval-sec-title', text: `收件箱素材 (${inboxFiles.length})` });
@@ -6660,7 +6817,26 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       } else {
         const iList = leftPane.createDiv({ cls: 'sd-approval-inbox-list' });
         for (const fPath of inboxFiles) {
-          iList.createDiv({ cls: 'sd-approval-inbox-item', text: fPath.split('/').pop() });
+          const item = iList.createDiv({
+            cls: 'sd-approval-inbox-item is-clickable',
+            text: fPath.split('/').pop(),
+            attr: { role: 'button', tabindex: '0', title: `点击预览：${fPath}` }
+          });
+          const handlePreview = async () => {
+            try {
+              const raw = await vault.adapter.read(fPath);
+              openInboxPreview(ctx, fPath, raw);
+            } catch (err) {
+              showNotice(`无法读取收件箱文件：${err.message}`);
+            }
+          };
+          item.addEventListener('click', handlePreview);
+          item.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handlePreview();
+            }
+          });
         }
       }
 
@@ -6671,7 +6847,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         return;
       }
 
-      const dHead = rightPane.createDiv({ cls: 'sd-approval-d-head' });
+      const detailScroll = rightPane.createDiv({ cls: 'sd-approval-detail-scroll' });
+      const dHead = detailScroll.createDiv({ cls: 'sd-approval-d-head' });
       dHead.createDiv({ cls: 'sd-approval-d-title', text: selected.source_summary || selected.proposal_id });
       dHead.createDiv({
         cls: 'sd-approval-d-meta',
@@ -6697,7 +6874,14 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         const staleness = approvalCore.checkActionStaleness(act, diskContent);
         resolvedActions.push({ act, diskContent, staleness });
 
-        const actCard = rightPane.createDiv({ cls: 'sd-approval-action-card' });
+        const allDiffRows = approvalCore.computeLineDiff(diskContent ?? '', act.proposed_content);
+        const diffStats = approvalCore.summarizeDiffStats(allDiffRows);
+        const foldedPreview = approvalCore.foldDiffRows(allDiffRows, 3);
+        const hasFoldable = foldedPreview.some(r => r.kind === 'fold');
+        const modeKey = `${selected.proposal_id}:${act.action_id}`;
+        if (!st.expandedHunks.has(modeKey)) st.expandedHunks.set(modeKey, new Set());
+
+        const actCard = detailScroll.createDiv({ cls: 'sd-approval-action-card' });
         const actHead = actCard.createDiv({ cls: 'sd-approval-act-head' });
         const enableCb = actHead.createEl('input', { type: 'checkbox' });
         enableCb.checked = act.enabled;
@@ -6714,8 +6898,19 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         });
         pathInput.addEventListener('input', () => { act.target_path = pathInput.value.trim(); });
 
-        const modeKey = `${selected.proposal_id}:${act.action_id}`;
+        const statsEl = actHead.createSpan({ cls: 'sd-diff-stats' });
+        statsEl.createSpan({ cls: 'sd-diff-stat-add', text: `+${diffStats.added}` });
+        statsEl.createSpan({ cls: 'sd-diff-stat-del', text: `-${diffStats.removed}` });
+
         const curMode = st.actionViewModes.get(modeKey) || 'diff';
+        let fullToggleBtn = null;
+        if (hasFoldable) {
+          fullToggleBtn = actHead.createEl('button', {
+            cls: 'sd-btn-ghost',
+            text: st.fullDiffKeys.has(modeKey) ? '仅看变更' : '展开全文',
+            attr: { type: 'button' }
+          });
+        }
         const modeBtn = actHead.createEl('button', {
           cls: 'sd-btn-ghost',
           text: curMode === 'diff' ? '编辑正文' : '查看 Diff',
@@ -6731,31 +6926,64 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         }
 
         const contentArea = actCard.createDiv({ cls: 'sd-approval-act-body' });
+        const renderDiffLine = (table, r) => {
+          const rowEl = table.createDiv({ cls: `sd-diff-row sd-diff-${r.kind}` });
+          rowEl.createSpan({ cls: 'sd-diff-num', text: r.leftNum ? String(r.leftNum) : '' });
+          rowEl.createSpan({ cls: 'sd-diff-num', text: r.rightNum ? String(r.rightNum) : '' });
+          rowEl.createSpan({
+            cls: 'sd-diff-sign',
+            text: r.kind === 'insert' ? '+' : r.kind === 'delete' ? '-' : ' '
+          });
+          rowEl.createSpan({
+            cls: 'sd-diff-text',
+            text: r.kind === 'delete' ? r.leftText : r.rightText
+          });
+        };
+
         const renderActBody = (mode) => {
           contentArea.empty();
+          if (fullToggleBtn) fullToggleBtn.hidden = mode !== 'diff';
           if (mode === 'edit') {
             const ta = contentArea.createEl('textarea', { cls: 'sd-input sd-approval-textarea', value: act.proposed_content });
             ta.value = act.proposed_content;
             ta.addEventListener('input', () => { act.proposed_content = ta.value; });
           } else {
             const table = contentArea.createDiv({ cls: 'sd-diff-table' });
-            const rows = approvalCore.computeLineDiff(diskContent ?? '', act.proposed_content);
-            for (const r of rows) {
-              const rowEl = table.createDiv({ cls: `sd-diff-row sd-diff-${r.kind}` });
-              rowEl.createSpan({ cls: 'sd-diff-num', text: r.leftNum ? String(r.leftNum) : '' });
-              rowEl.createSpan({ cls: 'sd-diff-num', text: r.rightNum ? String(r.rightNum) : '' });
-              rowEl.createSpan({
-                cls: 'sd-diff-sign',
-                text: r.kind === 'insert' ? '+' : r.kind === 'delete' ? '-' : ' '
-              });
-              rowEl.createSpan({
-                cls: 'sd-diff-text',
-                text: r.kind === 'delete' ? r.leftText : r.rightText
-              });
-            }
+            const showFull = st.fullDiffKeys.has(modeKey);
+            const displayRows = showFull ? allDiffRows : foldedPreview;
+            const expandedSet = st.expandedHunks.get(modeKey);
+            displayRows.forEach((r, hunkIdx) => {
+              if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
+                const foldBtn = table.createEl('button', {
+                  cls: 'sd-diff-fold-row',
+                  text: `··· 展开省略的 ${r.count} 行 ···`,
+                  attr: { type: 'button' }
+                });
+                foldBtn.addEventListener('click', () => {
+                  expandedSet.add(hunkIdx);
+                  renderActBody('diff');
+                });
+              } else if (r.kind === 'fold') {
+                for (const inner of r.rows) renderDiffLine(table, inner);
+              } else {
+                renderDiffLine(table, r);
+              }
+            });
           }
         };
         renderActBody(curMode);
+        if (fullToggleBtn) {
+          fullToggleBtn.addEventListener('click', () => {
+            if (st.fullDiffKeys.has(modeKey)) {
+              st.fullDiffKeys.delete(modeKey);
+              fullToggleBtn.textContent = '展开全文';
+            } else {
+              st.fullDiffKeys.add(modeKey);
+              fullToggleBtn.textContent = '仅看变更';
+            }
+            renderActBody('diff');
+          });
+        }
         modeBtn.addEventListener('click', () => {
           const next = (st.actionViewModes.get(modeKey) || 'diff') === 'diff' ? 'edit' : 'diff';
           st.actionViewModes.set(modeKey, next);
@@ -6764,18 +6992,54 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         });
       }
 
-      // Footer controls
+      // Sticky Bottom Decision Bar & Collapsible Rewrite Drawer
       const footer = rightPane.createDiv({ cls: 'sd-approval-footer' });
-      const approveRow = footer.createDiv({ cls: 'sd-approval-btn-row' });
-      const forceLabel = approveRow.createEl('label', { cls: 'sd-check-label' });
+      const rewriteDrawer = footer.createDiv({ cls: 'sd-approval-rewrite-drawer' });
+      rewriteDrawer.hidden = true;
+      const feedbackInput = rewriteDrawer.createEl('textarea', {
+        cls: 'sd-input sd-approval-feedback',
+        placeholder: '填写打回批注意见（Cmd/Ctrl + Enter 提交，例如：请拆成两篇、补充供应商风险）…'
+      });
+      const rewriteActions = rewriteDrawer.createDiv({ cls: 'sd-approval-rewrite-actions' });
+      const cancelRewriteBtn = rewriteActions.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: '取消',
+        attr: { type: 'button' }
+      });
+      cancelRewriteBtn.addEventListener('click', () => { rewriteDrawer.hidden = true; });
+      const submitRewriteBtn = rewriteActions.createEl('button', {
+        cls: 'sd-btn sd-btn-primary',
+        text: '提交打回并复制口令',
+        attr: { type: 'button' }
+      });
+
+      const decisionBar = footer.createDiv({ cls: 'sd-approval-decision-bar' });
+      const decisionLeft = decisionBar.createDiv({ cls: 'sd-approval-decision-left' });
+      const approveBtn = decisionLeft.createEl('button', {
+        cls: 'sd-btn sd-btn-primary',
+        text: '确认审批入库',
+        attr: { type: 'button' }
+      });
+      const forceLabel = decisionLeft.createEl('label', { cls: 'sd-check-label' });
       const forceCb = forceLabel.createEl('input', { cls: 'sd-approval-force-overwrite', type: 'checkbox' });
       forceCb.checked = st.forceOverwrite;
       forceCb.addEventListener('change', () => { st.forceOverwrite = forceCb.checked; });
       forceLabel.createSpan({ text: '强制覆写已变更目标' });
 
-      const approveBtn = approveRow.createEl('button', {
-        cls: 'sd-btn sd-btn-primary',
-        text: '确认审批入库',
+      const decisionRight = decisionBar.createDiv({ cls: 'sd-approval-decision-right' });
+      const rewriteBtn = decisionRight.createEl('button', {
+        cls: 'sd-btn',
+        text: '打回重编',
+        attr: { type: 'button' }
+      });
+      const rejectArchLabel = decisionRight.createEl('label', { cls: 'sd-check-label' });
+      const rejectArchCb = rejectArchLabel.createEl('input', { cls: 'sd-approval-reject-archive', type: 'checkbox' });
+      rejectArchCb.checked = st.rejectArchive;
+      rejectArchCb.addEventListener('change', () => { st.rejectArchive = rejectArchCb.checked; });
+      rejectArchLabel.createSpan({ text: '拒绝同时归档原件' });
+      const rejectBtn = decisionRight.createEl('button', {
+        cls: 'sd-btn sd-btn-danger-ghost',
+        text: '拒绝并删除提案',
         attr: { type: 'button' }
       });
 
@@ -6838,18 +7102,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         }
       });
 
-      // Rewrite row
-      const rewriteRow = footer.createDiv({ cls: 'sd-approval-rewrite-row' });
-      const feedbackInput = rewriteRow.createEl('textarea', {
-        cls: 'sd-input sd-approval-feedback',
-        placeholder: '填写打回批注意见（例如：请拆成两篇、补充供应商风险）…'
-      });
-      const rewriteBtn = rewriteRow.createEl('button', {
-        cls: 'sd-btn',
-        text: '打回重编',
-        attr: { type: 'button' }
-      });
-      rewriteBtn.addEventListener('click', async () => {
+      const submitRewrite = async () => {
         const fb = feedbackInput.value.trim();
         if (!fb) {
           showNotice('请先填写打回修改意见。');
@@ -6871,21 +7124,24 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         } catch (error) {
           showNotice(`写回重编状态失败：${error.message}`);
         }
+      };
+
+      submitRewriteBtn.addEventListener('click', submitRewrite);
+      feedbackInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          submitRewrite();
+        }
+      });
+      rewriteBtn.addEventListener('click', () => {
+        if (!feedbackInput.value.trim() && rewriteDrawer.hidden) {
+          rewriteDrawer.hidden = false;
+          feedbackInput.focus?.();
+          return;
+        }
+        submitRewrite();
       });
 
-      // Reject row
-      const rejectRow = footer.createDiv({ cls: 'sd-approval-btn-row' });
-      const rejectArchLabel = rejectRow.createEl('label', { cls: 'sd-check-label' });
-      const rejectArchCb = rejectArchLabel.createEl('input', { cls: 'sd-approval-reject-archive', type: 'checkbox' });
-      rejectArchCb.checked = st.rejectArchive;
-      rejectArchCb.addEventListener('change', () => { st.rejectArchive = rejectArchCb.checked; });
-      rejectArchLabel.createSpan({ text: '同时将原素材移入 _原始归档/已拒绝/' });
-
-      const rejectBtn = rejectRow.createEl('button', {
-        cls: 'sd-btn-ghost',
-        text: '拒绝并删除提案',
-        attr: { type: 'button' }
-      });
       rejectBtn.addEventListener('click', async () => {
         try {
           const archivedTo = rejectArchCb.checked ? await moveToArchive(vault, selected.source_file, true) : '';

@@ -187,8 +187,61 @@ function createWikiApprovalCore() {
     return `${block}${base}\n`;
   }
 
+  function summarizeDiffStats(rows) {
+    let added = 0;
+    let removed = 0;
+    let unchanged = 0;
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (r?.kind === 'insert') added++;
+      else if (r?.kind === 'delete') removed++;
+      else if (r?.kind === 'equal') unchanged++;
+    }
+    return { added, removed, unchanged };
+  }
+
+  function foldDiffRows(rows, contextLines = 3) {
+    const list = Array.isArray(rows) ? rows : [];
+    const ctx = Math.max(0, Number(contextLines) || 0);
+    if (!list.length || !list.some(r => r?.kind === 'insert' || r?.kind === 'delete')) {
+      return list;
+    }
+    if (list.length <= ctx * 2 + 2) return list;
+
+    const visible = new Array(list.length).fill(false);
+    for (let i = 0; i < list.length; i++) {
+      if (list[i]?.kind !== 'equal') {
+        const from = Math.max(0, i - ctx);
+        const to = Math.min(list.length - 1, i + ctx);
+        for (let k = from; k <= to; k++) visible[k] = true;
+      }
+    }
+
+    const out = [];
+    let hiddenBuf = [];
+    const flushHidden = () => {
+      if (!hiddenBuf.length) return;
+      if (hiddenBuf.length >= 4) {
+        out.push({ kind: 'fold', count: hiddenBuf.length, rows: hiddenBuf });
+      } else {
+        out.push(...hiddenBuf);
+      }
+      hiddenBuf = [];
+    };
+
+    for (let i = 0; i < list.length; i++) {
+      if (visible[i]) {
+        flushHidden();
+        out.push(list[i]);
+      } else {
+        hiddenBuf.push(list[i]);
+      }
+    }
+    flushHidden();
+    return out;
+  }
+
   function buildProcessInboxPrompt() {
-    return '处理新信息：请按 CLAUDE.md 和 @_wiki/CONVENTIONS.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
+    return '处理新信息：请按 @AGENTS.md、@_wiki/CONVENTIONS.md 与 @_wiki/index.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
   }
 
   function buildRewritePrompt(proposal, feedback) {
@@ -203,6 +256,8 @@ function createWikiApprovalCore() {
     parseProposalJson,
     checkActionStaleness,
     computeLineDiff,
+    summarizeDiffStats,
+    foldDiffRows,
     formatTimestamp,
     prependLogEntry,
     buildProcessInboxPrompt,
