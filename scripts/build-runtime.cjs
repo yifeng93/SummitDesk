@@ -22,7 +22,8 @@ const runtimeModules = [
   'src/feishu-api.js',
   'src/feishu-tasks-core.js',
   'src/feishu-calendar-card.js',
-  'src/feishu-tasks-card.js'
+  'src/feishu-tasks-card.js',
+  'src/wiki-contract-core.js'
 ];
 
 const runtime = runtimeModules
