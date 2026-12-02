@@ -4505,3 +4505,414 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     createWikiContractCore
   };
 }
+
+/* Obsidian Wiki/LLM knowledge-base scaffolding service, 4 commands, and creation modals. */
+function createWikiScaffoldService(plugin) {
+  const core = createWikiContractCore();
+
+  function sanitizeSegment(raw) {
+    return String(raw || '')
+      .trim()
+      .replace(/[\\/:*?"<>|\[\]#^\x00-\x1f]/g, '-')
+      .replace(/\s+/g, ' ')
+      .slice(0, 100)
+      .trim();
+  }
+
+  function isValidFolderSegment(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed || trimmed === '.' || trimmed === '..') return false;
+    if (/[\\/:*?"<>|\x00-\x1f]/.test(trimmed)) return false;
+    return true;
+  }
+
+  async function ensureFolder(folderPath) {
+    const clean = re.normalizePath(folderPath).replace(/^\/+|\/+$/g, '');
+    if (!clean) return;
+    const parts = clean.split('/').filter(Boolean);
+    let current = '';
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      if (!(await plugin.app.vault.adapter.exists(current))) {
+        try {
+          await plugin.app.vault.createFolder(current);
+        } catch (error) {
+          if (!(await plugin.app.vault.adapter.exists(current))) throw error;
+        }
+      }
+    }
+  }
+
+  async function ensureFile(filePath, content, created, skipped) {
+    const norm = re.normalizePath(filePath);
+    if (await plugin.app.vault.adapter.exists(norm)) {
+      skipped.push(norm);
+      return null;
+    }
+    const slash = norm.lastIndexOf('/');
+    if (slash > 0) await ensureFolder(norm.slice(0, slash));
+    const file = await plugin.app.vault.create(norm, content);
+    created.push(norm);
+    return file;
+  }
+
+  async function initWikiContract() {
+    const created = [];
+    const skipped = [];
+    for (const dir of ['_wiki', '工作日志', '_收件箱']) {
+      if (await plugin.app.vault.adapter.exists(dir)) {
+        skipped.push(dir);
+      } else {
+        await ensureFolder(dir);
+        created.push(dir);
+      }
+    }
+    await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
+    await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
+    return { created, skipped };
+  }
+
+  async function createDepartmentWithDashboard(deptName) {
+    const raw = String(deptName || '').trim();
+    if (!isValidFolderSegment(raw)) {
+      throw new Error('部门名称无效：不能包含 / \\ : * ? " < > | 等非法路径字符。');
+    }
+    const folder = re.normalizePath(raw);
+    await ensureFolder(folder);
+
+    const dashboardId = `dash-dept-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
+    const dash = {
+      id: dashboardId,
+      name: raw,
+      fitToPage: false,
+      cards: [
+        {
+          id: `card-dp-${Date.now().toString(36)}-1`,
+          kind: 'dept-projects',
+          title: `${raw} · 项目总览`,
+          x: 0,
+          y: 0,
+          w: 12,
+          h: 6,
+          fx: 0,
+          fw: 1,
+          fy: 0,
+          fh: 480,
+          deptProjects: {
+            departmentFolder: folder,
+            viewMode: 'cards',
+            sortBy: 'default',
+            showArchived: false
+          }
+        },
+        {
+          id: `card-dr-${Date.now().toString(36)}-2`,
+          kind: 'dept-recent',
+          title: `${raw} · 最近更新`,
+          x: 0,
+          y: 6,
+          w: 12,
+          h: 6,
+          fx: 0,
+          fw: 1,
+          fy: 496,
+          fh: 420,
+          deptRecent: {
+            departmentFolder: folder,
+            count: 12,
+            includeOverviews: false,
+            includeInactive: false
+          }
+        }
+      ]
+    };
+
+    if (!Array.isArray(plugin.settings.dashboards)) plugin.settings.dashboards = [];
+    plugin.settings.dashboards.push(dash);
+    plugin.settings.activeDashboardId = dashboardId;
+    await plugin.saveSettings?.();
+    plugin.refreshViews?.();
+    return { folder, dashboardId };
+  }
+
+  async function openNoteFile(file) {
+    try {
+      const leaf = plugin.app.workspace.getLeaf?.(true);
+      if (leaf && typeof leaf.openFile === 'function') await leaf.openFile(file);
+    } catch {}
+  }
+
+  async function createProject({ department, project, status = '进行中', summary = '', progress = '', nextStep = '' } = {}) {
+    const deptClean = re.normalizePath(String(department || '').trim()).replace(/^\/+|\/+$/g, '');
+    const projClean = sanitizeSegment(project);
+    if (!deptClean || !projClean || /^\.+$/.test(projClean)) {
+      throw new Error('请填写有效的部门目录和项目名称。');
+    }
+    const projectDir = re.normalizePath(`${deptClean}/${projClean}`);
+    const overviewPath = re.normalizePath(`${projectDir}/_项目总览.md`);
+    if (await plugin.app.vault.adapter.exists(overviewPath)) {
+      throw new Error(`项目总览页已存在：${overviewPath}`);
+    }
+    await ensureFolder(projectDir);
+    const content = core.buildProjectOverviewMarkdown({
+      department: deptClean,
+      project: String(project).trim(),
+      status,
+      summary,
+      progress,
+      nextStep
+    });
+    const file = await plugin.app.vault.create(overviewPath, content);
+    await openNoteFile(file);
+    return file;
+  }
+
+  function findOverviewFile(projectFolder) {
+    const prefix = `${re.normalizePath(projectFolder).replace(/\/+$/, '')}/`;
+    const mdFiles = plugin.app.vault.getMarkdownFiles?.() || [];
+    for (const f of mdFiles) {
+      if (!f.path.startsWith(prefix)) continue;
+      const fm = plugin.app.metadataCache?.getFileCache?.(f)?.frontmatter;
+      if (fm?.type === 'project_overview') return f;
+    }
+    return plugin.app.vault.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
+  }
+
+  async function createKnowledgeNote({
+    department,
+    projectFolder,
+    project,
+    type = 'topic',
+    title,
+    summary = '',
+    linkToOverview = true
+  } = {}) {
+    const titleClean = sanitizeSegment(title);
+    const folderClean = re.normalizePath(String(projectFolder || '').trim()).replace(/^\/+|\/+$/g, '');
+    if (!folderClean || !titleClean || /^\.+$/.test(titleClean)) {
+      throw new Error('请填写有效的项目目录和知识页标题。');
+    }
+    await ensureFolder(folderClean);
+    const notePath = re.normalizePath(`${folderClean}/${titleClean}.md`);
+    if (await plugin.app.vault.adapter.exists(notePath)) {
+      throw new Error(`知识页已存在：${notePath}`);
+    }
+    const content = core.buildKnowledgeNoteMarkdown({
+      type,
+      department: department || folderClean.split('/')[0],
+      project: project || folderClean.split('/').pop(),
+      title: String(title).trim(),
+      summary,
+      validity: 'current'
+    });
+    const file = await plugin.app.vault.create(notePath, content);
+
+    if (linkToOverview) {
+      const overviewFile = findOverviewFile(folderClean);
+      if (overviewFile) {
+        const oldContent = await plugin.app.vault.read(overviewFile);
+        const nextContent = core.appendBacklinkToOverview(oldContent, file.basename);
+        if (nextContent !== oldContent) {
+          await plugin.app.vault.modify(overviewFile, nextContent);
+        }
+      }
+    }
+
+    await openNoteFile(file);
+    return file;
+  }
+
+  function listDepartmentFolders() {
+    const files = plugin.app.vault.getMarkdownFiles?.() || [];
+    const depts = new Set();
+    for (const f of files) {
+      if (core.isExcludedPath(f.path)) continue;
+      const top = f.path.split('/')[0];
+      if (top && top !== '工作日志' && !top.endsWith('.md')) depts.add(top);
+    }
+    for (const d of plugin.settings?.dashboards || []) {
+      for (const c of d.cards || []) {
+        const f = c.deptProjects?.departmentFolder || c.deptRecent?.departmentFolder;
+        if (f) depts.add(f);
+      }
+    }
+    return [...depts];
+  }
+
+  class DepartmentModal extends re.Modal {
+    onOpen() {
+      this.modalEl?.classList?.add('sd-modal');
+      this.titleEl.setText('新建部门与仪表盘');
+      let deptName = '';
+      new re.Setting(this.contentEl)
+        .setName('部门名称')
+        .setDesc('将创建同名根目录并预置「部门项目 + 部门最近更新」双卡片仪表盘。')
+        .addText((inp) => {
+          inp.setPlaceholder('例如：社群部门').onChange(v => { deptName = v; });
+          setTimeout(() => inp.inputEl?.focus?.(), 0);
+        });
+      new re.Setting(this.contentEl).addButton((btn) => btn
+        .setButtonText('创建部门仪表盘')
+        .setCta()
+        .onClick(async () => {
+          try {
+            btn.setDisabled(true);
+            const res = await createDepartmentWithDashboard(deptName);
+            this.close();
+            new re.Notice(`已创建部门「${res.folder}」并切换到专属仪表盘。`);
+          } catch (error) {
+            btn.setDisabled(false);
+            new re.Notice(error.message);
+          }
+        }));
+    }
+    onClose() { this.contentEl.empty(); }
+  }
+
+  class ProjectModal extends re.Modal {
+    constructor(app, defaultDept = '') {
+      super(app);
+      this.defaultDept = defaultDept;
+    }
+    onOpen() {
+      this.modalEl?.classList?.add('sd-modal');
+      this.titleEl.setText('新建项目（含总览页）');
+      const depts = listDepartmentFolders();
+      const state = {
+        department: this.defaultDept || depts[0] || '',
+        project: '',
+        status: '进行中',
+        summary: '',
+        progress: '',
+        nextStep: ''
+      };
+      new re.Setting(this.contentEl).setName('所属部门目录').addText(t => {
+        t.setPlaceholder('例如：社群部门').setValue(state.department).onChange(v => { state.department = v; });
+      });
+      new re.Setting(this.contentEl).setName('项目名称').addText(t => {
+        t.setPlaceholder('例如：会员成长体系').onChange(v => { state.project = v; });
+        setTimeout(() => t.inputEl?.focus?.(), 0);
+      });
+      new re.Setting(this.contentEl).setName('初始状态').addDropdown(dd => {
+        for (const s of PROJECT_STATUS_ORDER) dd.addOption(s, s);
+        dd.setValue(state.status).onChange(v => { state.status = v; });
+      });
+      new re.Setting(this.contentEl).setName('项目一句话简介').addText(t => t.onChange(v => { state.summary = v; }));
+      new re.Setting(this.contentEl).setName('当前进展').addText(t => t.onChange(v => { state.progress = v; }));
+      new re.Setting(this.contentEl).setName('下一步计划').addText(t => t.onChange(v => { state.nextStep = v; }));
+      new re.Setting(this.contentEl).addButton(btn => btn.setButtonText('创建项目').setCta().onClick(async () => {
+        try {
+          btn.setDisabled(true);
+          await createProject(state);
+          this.close();
+          new re.Notice(`已创建项目「${state.project.trim()}」。`);
+        } catch (error) {
+          btn.setDisabled(false);
+          new re.Notice(error.message);
+        }
+      }));
+    }
+    onClose() { this.contentEl.empty(); }
+  }
+
+  class KnowledgeNoteModal extends re.Modal {
+    constructor(app, defaultDept = '', defaultProjectFolder = '') {
+      super(app);
+      this.defaultDept = defaultDept;
+      this.defaultProjectFolder = defaultProjectFolder;
+    }
+    onOpen() {
+      this.modalEl?.classList?.add('sd-modal');
+      this.titleEl.setText('新建规范知识页');
+      const mdFiles = plugin.app.vault.getMarkdownFiles?.() || [];
+      const depts = listDepartmentFolders();
+      const dept = this.defaultDept || depts[0] || '';
+      const projects = dept ? core.collectDepartmentProjects(mdFiles, dept, 'name') : [];
+      const state = {
+        department: dept,
+        projectFolder: this.defaultProjectFolder || projects[0]?.projectDir || '',
+        project: projects.find(p => p.projectDir === this.defaultProjectFolder)?.project || projects[0]?.project || '',
+        type: 'topic',
+        title: '',
+        summary: '',
+        linkToOverview: true
+      };
+      new re.Setting(this.contentEl).setName('所属部门').addText(t => t.setValue(state.department).onChange(v => { state.department = v; }));
+      new re.Setting(this.contentEl).setName('项目目录路径').addText(t => t.setPlaceholder('例如：社群部门/会员成长体系').setValue(state.projectFolder).onChange(v => { state.projectFolder = v; }));
+      new re.Setting(this.contentEl).setName('知识分类 (type)').addDropdown(dd => {
+        for (const kt of KNOWLEDGE_TYPES) dd.addOption(kt, kt);
+        dd.setValue(state.type).onChange(v => { state.type = v; });
+      });
+      new re.Setting(this.contentEl).setName('笔记标题').addText(t => {
+        t.setPlaceholder('例如：积分清零策略').onChange(v => { state.title = v; });
+        setTimeout(() => t.inputEl?.focus?.(), 0);
+      });
+      new re.Setting(this.contentEl).setName('一句话摘要').addText(t => t.onChange(v => { state.summary = v; }));
+      new re.Setting(this.contentEl).setName('自动在 _项目总览.md 追加双链').addToggle(tg => tg.setValue(true).onChange(v => { state.linkToOverview = v; }));
+      new re.Setting(this.contentEl).addButton(btn => btn.setButtonText('创建知识页').setCta().onClick(async () => {
+        try {
+          btn.setDisabled(true);
+          await createKnowledgeNote(state);
+          this.close();
+          new re.Notice(`已创建知识页「${state.title.trim()}」。`);
+        } catch (error) {
+          btn.setDisabled(false);
+          new re.Notice(error.message);
+        }
+      }));
+    }
+    onClose() { this.contentEl.empty(); }
+  }
+
+  return {
+    initWikiContract,
+    createDepartmentWithDashboard,
+    createProject,
+    createKnowledgeNote,
+    openDepartmentModal: () => new DepartmentModal(plugin.app).open(),
+    openProjectModal: (defaultDept = '') => new ProjectModal(plugin.app, defaultDept).open(),
+    openKnowledgeNoteModal: (defaultDept = '', defaultProjectFolder = '') =>
+      new KnowledgeNoteModal(plugin.app, defaultDept, defaultProjectFolder).open()
+  };
+}
+
+;(() => {
+  if (typeof bs !== 'undefined' && bs.prototype && !bs.prototype.__sdWikiScaffoldWired) {
+    const prevOnload = bs.prototype.onload;
+    bs.prototype.onload = async function (...args) {
+      const scaffold = createWikiScaffoldService(this);
+      this.wikiScaffold = scaffold;
+      this.addCommand({
+        id: 'init-wiki-contract',
+        name: '初始化知识库契约（CONVENTIONS / CLAUDE.md）',
+        callback: async () => {
+          const res = await scaffold.initWikiContract();
+          new re.Notice(`知识库契约初始化完成：新建 ${res.created.length} 项，跳过已有 ${res.skipped.length} 项。`, 6000);
+        }
+      });
+      this.addCommand({
+        id: 'new-department',
+        name: '新建部门与仪表盘',
+        callback: () => scaffold.openDepartmentModal()
+      });
+      this.addCommand({
+        id: 'new-project',
+        name: '新建项目（含总览页）',
+        callback: () => scaffold.openProjectModal()
+      });
+      this.addCommand({
+        id: 'new-knowledge-note',
+        name: '新建规范知识页',
+        callback: () => scaffold.openKnowledgeNoteModal()
+      });
+      if (typeof prevOnload === 'function') {
+        return prevOnload.apply(this, args);
+      }
+    };
+    bs.prototype.__sdWikiScaffoldWired = true;
+  }
+})();
+
+if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined') {
+  module.exports = { createWikiScaffoldService };
+}
