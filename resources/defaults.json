@@ -1,5 +1,5 @@
 {
-  "title": "我的秘密基地",
+  "title": "SummitDesk",
   "showTitle": true,
   "logo": "",
   "logoIcon": "",
@@ -24,35 +24,21 @@
   "focusSearchOnOpen": false,
   "liveRefresh": false,
   "mobileSearchOnly": false,
-  "showMobileActionBar": true,
+  "showMobileActionBar": false,
   "mobileActionButtons": [
     {
       "id": "action-new-note",
       "label": "新建笔记",
       "icon": "plus",
       "type": "command",
-      "target": "carrot-home:new-note"
-    },
-    {
-      "id": "action-new-drawing",
-      "label": "新建白板",
-      "icon": "pen-tool",
-      "type": "command",
-      "target": "carrot-home:new-drawing"
-    },
-    {
-      "id": "action-record-voice",
-      "label": "录音",
-      "icon": "mic",
-      "type": "command",
-      "target": "carrot-home:record-voice"
+      "target": "summit-desk:new-note"
     },
     {
       "id": "action-daily-note",
       "label": "今日日记",
       "icon": "calendar",
       "type": "command",
-      "target": "carrot-home:open-daily-note"
+      "target": "summit-desk:open-daily-note"
     }
   ],
   "disableExternalCalls": false,
@@ -81,19 +67,19 @@
   ],
   "dashboards": [
     {
-      "id": "dash-mtcqviyf-8009",
-      "name": "Home",
+      "id": "dash-summit-daily",
+      "name": "日常工作台",
       "cards": [
         {
           "kind": "clock",
           "title": "",
           "x": 0,
           "y": 0,
-          "w": 12,
+          "w": 3,
           "h": 2,
-          "id": "card-mtcqx5it-0-2039",
+          "id": "card-sd-clock",
           "fx": 0,
-          "fw": 0.20125,
+          "fw": 0.25,
           "fy": 0,
           "fh": 118,
           "clock": {
@@ -103,127 +89,80 @@
           "commands": []
         },
         {
-          "kind": "tasks",
-          "title": "Tasks",
-          "x": 6,
-          "y": 2,
-          "w": 6,
-          "h": 5,
-          "tasks": {
-            "source": "tasknotes",
-            "layout": "kanban",
-            "kanbanDoneColumns": [
-              "done"
-            ],
-            "kanbanOrder": [
-              "open",
-              "in-progress",
-              "done",
-              "none"
-            ],
-            "kanbanColumnSort": {
-              "done": {
-                "reverse": true
-              }
-            }
-          },
-          "id": "card-mtcqx5it-2-1584",
-          "fx": 0.21140939597315436,
-          "fw": 0.7885906040268457,
-          "fy": 0,
-          "fh": 625
-        },
-        {
-          "kind": "schedule",
-          "title": "Calendar",
+          "kind": "feishu-calendar",
+          "title": "飞书日历",
           "x": 0,
-          "y": 7,
-          "w": 8,
-          "h": 6,
-          "id": "card-mtcqx5it-3-9810",
+          "y": 2,
+          "w": 3,
+          "h": 5,
+          "id": "card-sd-feishu-calendar",
           "fx": 0,
-          "fw": 0.20125,
-          "fy": 117,
-          "fh": 358,
-          "schedule": {
-            "taskNotes": {
-              "enabled": true,
-              "scheduled": true,
-              "due": true,
-              "recurring": true,
-              "timeblocks": true,
-              "completed": true,
-              "archived": false,
-              "allowComplete": true,
-              "subscriptions": true,
-              "colorBy": "status"
-            }
+          "fw": 0.25,
+          "fy": 134,
+          "fh": 380,
+          "feishuCalendar": {
+            "view": "today"
           }
         },
         {
-          "kind": "recent",
-          "title": "Recent",
-          "count": 10,
-          "x": 8,
-          "y": 7,
-          "w": 4,
-          "h": 4,
-          "id": "card-mtcqx5it-4-7418",
-          "fx": 0,
-          "fw": 0.20067796610169492,
-          "fy": 641,
-          "fh": 454
-        },
-        {
-          "kind": "leaf",
-          "title": "项目甘特图",
-          "leafView": {
-            "viewType": "hearth-gantt-view",
-            "hideHeader": true
-          },
-          "x": 0,
-          "y": 13,
-          "w": 12,
-          "h": 6,
-          "id": "card-hearth-gantt-1787917216",
-          "fx": 0.21143847487001732,
-          "fw": 0.7885615251299827,
-          "fy": 641,
-          "fh": 571
-        },
-        {
           "kind": "bookmarks",
-          "title": "Bookmarks",
+          "title": "书签",
           "x": 0,
-          "y": 19,
-          "w": 4,
+          "y": 7,
+          "w": 3,
           "h": 3,
-          "id": "card-mtcqx5it-6-9500",
+          "id": "card-sd-bookmarks",
           "fx": 0,
-          "fw": 0.20125,
-          "fy": 491,
-          "fh": 134
+          "fw": 0.25,
+          "fy": 530,
+          "fh": 210
+        },
+        {
+          "kind": "recent",
+          "title": "最近打开",
+          "count": 10,
+          "x": 0,
+          "y": 10,
+          "w": 3,
+          "h": 4,
+          "id": "card-sd-recent",
+          "fx": 0,
+          "fw": 0.25,
+          "fy": 756,
+          "fh": 320
+        },
+        {
+          "kind": "feishu-tasks",
+          "title": "飞书任务",
+          "x": 3,
+          "y": 0,
+          "w": 9,
+          "h": 14,
+          "id": "card-sd-feishu-tasks",
+          "fx": 0.265,
+          "fw": 0.735,
+          "fy": 0,
+          "fh": 1076,
+          "feishuTasks": {
+            "viewMode": "kanban",
+            "focus": "all",
+            "tasklistGuid": ""
+          }
         }
       ],
       "fitToPage": false
     }
   ],
-  "activeDashboardId": "dash-mtcqviyf-8009",
+  "activeDashboardId": "dash-summit-daily",
   "pinnedCards": [],
   "gridColumns": 12,
   "rowHeight": 92,
   "favorites": [],
-  "fitToPage": true,
-  "taskNotesStatusField": "status",
-  "taskNotesDueField": "due",
-  "taskNotesPriorityField": "priority",
-  "taskNotesDoneValue": "done",
-  "taskFieldsEnabled": false,
-  "taskFields": [],
+  "fitToPage": false,
   "customFileIcons": true,
   "iconizeIconProperty": "icon",
   "maxWidth": 1600,
-  "lastSeenVersion": "2.2.3",
+  "lastSeenVersion": "0.1.0",
   "setupStatus": "done",
   "homeToolbarActions": [
     {
@@ -232,20 +171,6 @@
       "icon": "calendar-days",
       "commandId": "daily-notes",
       "enabled": true
-    },
-    {
-      "id": "tasknotes-pomodoro",
-      "label": "打开 TaskNotes 番茄钟",
-      "icon": "timer",
-      "commandId": "tasknotes:open-pomodoro-view",
-      "enabled": true
-    },
-    {
-      "id": "command-mtjkyvmx",
-      "label": "TaskNotes: 打开日历视图",
-      "icon": "circle-check-big",
-      "commandId": "tasknotes:open-advanced-calendar-view",
-      "enabled": false
     }
   ],
   "headerReadability": "none"

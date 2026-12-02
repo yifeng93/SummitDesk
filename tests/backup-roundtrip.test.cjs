@@ -24,7 +24,7 @@ function harness({input = null, saveError = null, backupError = null} = {}) {
   }
   const words = {notices:{settingsImported:'设置已导入',layoutImported:'布局已导入'},editors:{kinds:{}},settings:{layout:{importButton:'导入文件'}}};
   const sandbox = {
-    Jo:kinds,je:{...defaults,wereadApiKey:''},gs:SettingsTab,carrotReadingPreset,
+    Jo:[...kinds,'feishu-calendar','feishu-tasks','dept-projects','dept-recent'],je:{...defaults,wereadApiKey:''},gs:SettingsTab,carrotReadingPreset,
     Gl(){throw new Error('legacy Gl must not run')},_m(){},$m(){},Wm(){},Km(){},jm(){},Jm(){},iT(){},
     Qd:async()=>{reads.push(true);return input},d:()=>words,Ee:(_app,options)=>confirmations.push(options),
     L:{Setting,Notice:class {constructor(message){notices.push(message)}}},
@@ -32,7 +32,7 @@ function harness({input = null, saveError = null, backupError = null} = {}) {
     console
   };
   vm.createContext(sandbox);vm.runInContext(source,sandbox);
-  const plugin = {settings:json(defaults),manifest:{dir:'.obsidian/plugins/carrot-home'},
+  const plugin = {settings:json(defaults),manifest:{dir:'.obsidian/plugins/summit-desk'},
     async saveData(value){writes.push({type:'settings',value:json(value)});if(saveError)throw new Error(saveError)},
     refreshViews(){this.refreshed = (this.refreshed || 0) + 1},refreshBrandIcons(){}}
   const app = {vault:{configDir:'.obsidian',adapter:{
@@ -264,7 +264,7 @@ test('rollback button previews the newest snapshot, restores optional settings a
   const actual=h.writes[0].name,timestamp=Number(actual.match(/before-import-(\d+)-/)[1]);
   h.tab.layoutSection({});assert.ok(h.tab.baseLayout);const [button]=h.sectionButtons;
   assert.equal(button.text,'恢复上次导入前设置');await button.click();
-  assert.match(h.confirmations[1].message,/1 个仪表盘、6 张卡片/);
+  assert.match(h.confirmations[1].message,/1 个仪表盘、5 张卡片/);
   assert.ok(h.confirmations[1].message.includes(new Date(timestamp).toLocaleString()));assert.equal(h.writes.length,2);
   assert.equal(h.plugin.settings.title,'替换后的标题');await h.confirmations[1].onConfirm();
   assert.equal(h.writes.length,4);assert.equal(h.plugin.settings.title,'原有标题');assert.equal(h.plugin.settings.wereadApiKey,'local-only');

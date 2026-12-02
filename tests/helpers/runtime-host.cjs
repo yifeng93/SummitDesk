@@ -175,19 +175,38 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
   let saved = Object.assign(structuredClone(defaults),{openOnStartup:false,setupStatus:'done'},settings);
   if (cards) saved.dashboards[0].cards = cards.map((card,i) => ({id:'fixture-'+i,x:0,y:i*3,w:6,h:3,...card}));
   class TFile {
-    constructor(name,frontmatter = {}) {
+    constructor(name, frontmatter = {}, content = '') {
       this.path = name; this.name = name.split('/').pop(); this.basename = this.name.replace(/\.md$/,'');
-      this.extension = 'md'; this.stat = {mtime:100,ctime:100,size:8}; this.cache = {frontmatter};
+      this.extension = 'md'; this.stat = {mtime:100,ctime:100,size:8}; this.cache = {frontmatter}; this.content = content;
     }
   }
   const ordinary = new TFile('Notes/Plain.md'), task = new TFile('Tasks/One.md',{status:'open',tags:['task'],title:'Fixture task'});
   for (const file of [ordinary, task]) files.set(file.path,file);
+  const folders = new Set();
   Object.assign(vault,{
     configDir:'.obsidian', getName:()=>'Fixture', getMarkdownFiles:()=>[...files.values()],
     getFiles:()=>[...files.values()], getAllLoadedFiles:()=>[...files.values()],
-    getAbstractFileByPath:key=>files.get(key), cachedRead:async file=>file.basename,
-    adapter:{exists:async key=>storage.has(key),read:async key=>storage.get(key),write:async (k,v)=>storage.set(k,v),
-      remove:async key=>storage.delete(key),rename:async (a,b)=>{storage.set(b,storage.get(a));storage.delete(a);}}
+    getAbstractFileByPath:key=>files.get(key),
+    cachedRead:async file=>file.content || file.basename,
+    read:async file=>file.content || '',
+    create:async (filePath, content='')=>{
+      const f = new TFile(filePath, {}, content);
+      files.set(filePath, f);
+      storage.set(filePath, content);
+      vault.trigger('create', f);
+      return f;
+    },
+    modify:async (file, content)=>{
+      file.content = content;
+      storage.set(file.path, content);
+      vault.trigger('modify', file);
+    },
+    createFolder:async folderPath=>{
+      folders.add(folderPath);
+      storage.set(folderPath + '/.folder', '1');
+    },
+    adapter:{exists:async key=>storage.has(key) || files.has(key) || folders.has(key),read:async key=>storage.get(key) ?? files.get(key)?.content,write:async (k,v)=>storage.set(k,v),
+      remove:async key=>{storage.delete(key);files.delete(key);},rename:async (a,b)=>{storage.set(b,storage.get(a));storage.delete(a);}}
   });
   Object.assign(metadataCache,{getFileCache:f=>f?.cache, getFirstLinkpathDest:name=>files.get(name)});
   Object.assign(workspace,{
@@ -207,7 +226,16 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
     getLastOpenFiles:()=>[], getActiveFile:()=>null
   });
   bookmarks.items = [{type:'url',title:'Fixture bookmark',url:'https://example.invalid/bookmark'}];
-  const app = {vault, workspace, metadataCache, plugins:{enabledPlugins:new Set(['tasknotes']),plugins:{tasknotes:{settings:{}}},manifests:{}},
+  const fileManager = {
+    getNewFileParent: () => ({ path: '' }),
+    async processFrontMatter(file, fn) {
+      if (!file.cache) file.cache = {};
+      if (!file.cache.frontmatter) file.cache.frontmatter = {};
+      fn(file.cache.frontmatter);
+      metadataCache.trigger('changed', file);
+    }
+  };
+  const app = {vault, workspace, metadataCache, fileManager, plugins:{enabledPlugins:new Set(),plugins:{},manifests:{}},
     internalPlugins:{getPluginById:id=>id==='bookmarks' ? {enabled:true,instance:bookmarks} : undefined},
     commands:{listCommands:()=>[...commands.values()],executeCommandById:id=>commands.get(id)?.callback?.()},
     loadLocalStorage:key=>local.get(key), saveLocalStorage:(key,value)=>local.set(key,value)};
@@ -229,7 +257,7 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
     registerDomEvent(el,type,fn,opts) { el.addEventListener(type,fn,opts); this.register(()=>el.removeEventListener(type,fn,opts)); }
   }
   class Plugin extends Component {
-    constructor() { super(); this.app = app; this.manifest = {...manifest,dir:'.obsidian/plugins/carrot-home'}; }
+    constructor() { super(); this.app = app; this.manifest = {...manifest,dir:'.obsidian/plugins/summit-desk'}; }
     async loadData() { return structuredClone(saved); }
     async saveData(value) { saved = structuredClone(value); }
     registerView(type,factory) { types.set(type,factory); this.register(()=>types.delete(type)); }
@@ -262,10 +290,35 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
     constructor(parent) { this.settingEl = parent.createDiv(); this.nameEl=this.settingEl.createDiv(); this.descEl=this.settingEl.createDiv(); }
     setName(s) { this.nameEl.textContent=s; return this; }
     setDesc(s) { this.descEl.textContent=s; return this; }
+    setHeading() { this.settingEl.dataset.heading='true'; return this; }
     addButton(build) {
       const buttonEl = this.settingEl.createEl('button');
       build({buttonEl,setButtonText(s){buttonEl.textContent=s;return this;},setCta(){return this;},setWarning(){return this;},
-        setTooltip(s){buttonEl.title=s;return this;},onClick(fn){buttonEl.addEventListener('click',fn);return this;}});
+        setDisabled(d){buttonEl.disabled=!!d;return this;},setTooltip(s){buttonEl.title=s;return this;},onClick(fn){buttonEl.addEventListener('click',fn);return this;}});
+      return this;
+    }
+    addText(build) {
+      const inputEl = this.settingEl.createEl('input', { type: 'text' });
+      build({inputEl, setPlaceholder(p){inputEl.placeholder=p;return this;}, setValue(v){inputEl.value=v??'';return this;},
+        onChange(fn){inputEl.addEventListener('input', ()=>fn(inputEl.value));return this;}});
+      return this;
+    }
+    addTextArea(build) {
+      const inputEl = this.settingEl.createEl('textarea');
+      build({inputEl, setPlaceholder(p){inputEl.placeholder=p;return this;}, setValue(v){inputEl.value=v??'';return this;},
+        onChange(fn){inputEl.addEventListener('input', ()=>fn(inputEl.value));return this;}});
+      return this;
+    }
+    addToggle(build) {
+      const toggleEl = this.settingEl.createEl('input', { type: 'checkbox' });
+      build({toggleEl, setValue(v){toggleEl.checked=!!v;return this;}, setDisabled(d){toggleEl.disabled=!!d;return this;},
+        onChange(fn){toggleEl.addEventListener('change', ()=>fn(toggleEl.checked));return this;}});
+      return this;
+    }
+    addDropdown(build) {
+      const selectEl = this.settingEl.createEl('select');
+      build({selectEl, addOption(v,l){const o=selectEl.createEl('option',{text:l});o.value=v;return this;},
+        setValue(v){selectEl.value=v??'';return this;}, onChange(fn){selectEl.addEventListener('change', ()=>fn(selectEl.value));return this;}});
       return this;
     }
   }
@@ -287,9 +340,12 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
     },
     MarkdownRenderer:{render:async (_app,md,el)=>{el.textContent=md;}},
     Notice:class {constructor(message){notices.push(message);}},requestUrl:noNetwork};
+  const desktopBuiltins = new Set(['fs','node:fs','path','node:path','os','node:os','http','node:http','crypto','node:crypto','url','node:url']);
   const mod={exports:{}};
   runtime.runInContext(dom.getInternalVMContext())(mod,mod.exports,id=>{
-    assert.equal(id,'obsidian','unexpected host module');return obsidian;
+    if (id === 'obsidian') return obsidian;
+    if (desktopBuiltins.has(id)) return require(id);
+    assert.fail(`unexpected host module: ${id}`);
   });
   plugin = new mod.exports.default(); app.plugins.plugins[manifest.id]=plugin;
   await plugin.load();

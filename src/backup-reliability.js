@@ -268,7 +268,7 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
     if (error) throw new Error(error);
   };
 
-  const pluginDir = tab => tab.plugin.manifest.dir || `${tab.app.vault.configDir}/plugins/carrot-home`;
+  const pluginDir = tab => tab.plugin.manifest.dir || `${tab.app.vault.configDir}/plugins/summit-desk`;
   const lastRecoveryTime = new WeakMap();
   async function recoveryFiles(adapter, dir) {
     if (!adapter.list) return [];
@@ -367,7 +367,7 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
   // This gate also covers reading scripts already saved in a recipient's vault.
   const reading = ls.reading, previousReadingRender = reading?.render, trustedScripts = new WeakMap();
   if (previousReadingRender) reading.render = function(ctx, card, container, ...args) {
-    if ((ctx.plugin || ctx.app.plugins?.plugins?.['carrot-home'])?.settings?.disableExternalCalls) {
+    if ((ctx.plugin || ctx.app.plugins?.plugins?.['summit-desk'])?.settings?.disableExternalCalls) {
       const box = container.createDiv('hearth-reading');
       box.createDiv({cls:'hearth-reading-hint',text:'已禁用外部请求，微信读书卡片已暂停。'});
       box.createDiv({cls:'hearth-reading-hint',text:'如需读取数据，请在 Carrot Home → 行为中关闭“禁用外部请求”。'});
