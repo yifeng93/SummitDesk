@@ -161,6 +161,52 @@ test('exchangeManualCode() parses both full redirect URL and raw code', async ()
   }
 });
 
+test('exchangeManualCode raw code falls back to configured callback redirect_uri and handles refresh_expires_in', async () => {
+  const { store, cleanup } = setupStore({ callbackPort: 17890 });
+  let capturedBody = null;
+  try {
+    const auth = createFeishuAuthClient({
+      store,
+      async requestUrl(req) {
+        if (req.url.endsWith('/open-apis/authen/v2/oauth/token')) {
+          capturedBody = JSON.parse(req.body);
+          return {
+            status: 200,
+            json: { code: 0, access_token: 'u-ok', refresh_token: 'ur-ok', expires_in: 7200, refresh_expires_in: 1200000 }
+          };
+        }
+        return { status: 200, json: { code: 0, data: { name: '张三', open_id: 'ou_1' } } };
+      }
+    });
+    const creds = await auth.exchangeManualCode('raw_only_code');
+    assert.equal(capturedBody.redirect_uri, 'http://127.0.0.1:17890/feishu/callback');
+    assert.ok(creds.refreshExpiresAt > Date.now() + 1_000_000_000);
+  } finally {
+    cleanup();
+  }
+});
+
+test('transient 5xx during refresh does NOT wipe stored refreshToken', async () => {
+  const { store, cleanup } = setupStore({
+    userAccessToken: 'u-expiring',
+    refreshToken: 'ur-still-valid',
+    expiresAt: Date.now() + 30_000
+  });
+  try {
+    const auth = createFeishuAuthClient({
+      store,
+      async requestUrl() {
+        return { status: 503, json: { msg: 'service unavailable' } };
+      }
+    });
+    await assert.rejects(() => auth.getValidAccessToken(), (err) => err && err.code !== 'FEISHU_REAUTH_REQUIRED');
+    assert.equal(store.load().refreshToken, 'ur-still-valid');
+    assert.equal(store.load().userAccessToken, 'u-expiring');
+  } finally {
+    cleanup();
+  }
+});
+
 test('getValidAccessToken() enforces single-flight refresh across 5 concurrent callers', async () => {
   const { store, cleanup } = setupStore({
     userAccessToken: 'u-expiring',

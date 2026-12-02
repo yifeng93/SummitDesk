@@ -243,6 +243,17 @@ function createFeishuApiClient({
     });
   }
 
+  async function listSectionTasks(sectionGuid) {
+    return paginate((pageToken) => {
+      const params = new URLSearchParams({
+        user_id_type: 'open_id',
+        page_size: '100'
+      });
+      if (pageToken) params.set('page_token', pageToken);
+      return `/open-apis/task/v2/sections/${encodeURIComponent(sectionGuid)}/tasks?${params.toString()}`;
+    });
+  }
+
   async function createTask({
     summary,
     dueTimestampMs,
@@ -301,6 +312,7 @@ function createFeishuApiClient({
     listTasklists,
     listTasklistSections,
     listTasklistTasks,
+    listSectionTasks,
     createTask,
     updateTask,
     moveTaskToSection

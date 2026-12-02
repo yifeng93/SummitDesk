@@ -59,11 +59,13 @@ test('summit-brand-and-slim prunes picker without removing ls/Jo, skips sample n
     view: { displayName: 'Carrot Home' },
     ribbon: { openHome: '打开 Carrot Home 主页' },
     commands: { runSetup: 'old' },
+    settings: { about: { heading: '关于 Carrot Home', setup: '设置 Carrot Home' } },
     cardPicker: { categories: { notes: '笔记与文件', planning: '计划', vault: '仓库洞察', tools: '工具', integrations: '集成', fun: '趣味' } },
     editors: { kinds: {} },
     templates: {},
     templateDescriptions: {}
   };
+  const aD = { notes: 'file-text', planning: 'calendar-check', vault: 'bar-chart-3', tools: 'wrench', integrations: 'plug', fun: 'sparkles' };
 
   class bs {
     async loadData() { return null; }
@@ -76,7 +78,7 @@ test('summit-brand-and-slim prunes picker without removing ls/Jo, skips sample n
   }
 
   const sandbox = {
-    ls, Jo, Il, ds, ZC, im, Pl, ua, bs, En,
+    ls, Jo, Il, ds, ZC, im, Pl, ua, aD, bs, En,
     re: { addIcon(id, svg) { icons.push({ id, svg }); } },
     window: {},
     globalThis: {},
@@ -130,4 +132,6 @@ test('summit-brand-and-slim prunes picker without removing ls/Jo, skips sample n
   assert.equal(ua.editors.kinds['feishu-calendar'], '飞书日历');
   assert.equal(ua.templates['feishu-calendar'], '飞书日历');
   assert.equal(ua.templateDescriptions['feishu-calendar'], '今日与未来7天飞书日程');
+  assert.ok(sandbox.aD.summit, 'expected aD.summit category icon');
+  assert.equal(ua.settings.about.heading, '关于 SummitDesk');
 });

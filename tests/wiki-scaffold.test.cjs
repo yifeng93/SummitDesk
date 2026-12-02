@@ -202,3 +202,114 @@ test('bs.prototype.onload attaches wikiScaffold and registers 4 commands', async
     ['init-wiki-contract', 'new-department', 'new-knowledge-note', 'new-project']
   );
 });
+
+test('KnowledgeNoteModal reads metadataCache for TFiles without .cache, syncs project on folder edit, and rejects reserved paths', async () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>');
+  const { document, Element } = dom.window;
+  Object.assign(Element.prototype, {
+    createEl(tag, opts = {}) {
+      const el = document.createElement(tag);
+      if (typeof opts === 'string') opts = { cls: opts };
+      if (opts.cls) el.className = opts.cls;
+      if (opts.text != null) el.textContent = opts.text;
+      this.append(el);
+      return el;
+    },
+    createDiv(opts) { return this.createEl('div', opts); },
+    empty() { this.replaceChildren(); },
+    setText(v) { this.textContent = v; }
+  });
+
+  // Real Obsidian TFile has NO .cache or .frontmatter property; only metadataCache.getFileCache(f) returns it
+  const realTFile = { path: '社群部门/增长项目/_项目总览.md', basename: '_项目总览', extension: 'md', stat: { mtime: 100 } };
+  const createdNotes = [];
+  const files = new Map([[realTFile.path, realTFile]]);
+
+  const sandbox = {
+    re: {
+      TFile: class {},
+      Modal: class {
+        constructor(app) {
+          this.app = app;
+          this.modalEl = document.createElement('div');
+          this.titleEl = this.modalEl.createDiv();
+          this.contentEl = this.modalEl.createDiv();
+        }
+        open() { document.body.append(this.modalEl); this.onOpen?.(); }
+        close() { this.onClose?.(); this.modalEl.remove(); }
+      },
+      Setting: class {
+        constructor(p) { this.el = p.createDiv(); }
+        setName() { return this; }
+        setDesc() { return this; }
+        addText(fn) {
+          const inp = this.el.createEl('input');
+          fn({ inputEl: inp, setPlaceholder() { return this; }, setValue(v) { inp.value = v ?? ''; return this; }, onChange(cb) { inp.addEventListener('input', () => cb(inp.value)); return this; } });
+          return this;
+        }
+        addDropdown(fn) {
+          const sel = this.el.createEl('select');
+          fn({ selectEl: sel, addOption(v, l) { const o = sel.createEl('option', { text: l }); o.value = v; return this; }, setValue(v) { sel.value = v; return this; }, onChange(cb) { sel.addEventListener('change', () => cb(sel.value)); return this; } });
+          return this;
+        }
+        addToggle(fn) {
+          const tg = this.el.createEl('input');
+          fn({ toggleEl: tg, setValue(v) { tg.checked = !!v; return this; }, onChange(cb) { tg.addEventListener('change', () => cb(tg.checked)); return this; } });
+          return this;
+        }
+        addButton(fn) {
+          const b = this.el.createEl('button');
+          fn({ buttonEl: b, setButtonText(s) { b.textContent = s; return this; }, setCta() { return this; }, setDisabled() { return this; }, onClick(cb) { b.addEventListener('click', cb); return this; } });
+          return this;
+        }
+      },
+      Notice: class {},
+      normalizePath: (p) => String(p || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\//, '')
+    },
+    bs: class { async onload() {} },
+    WIKI_EXCLUDED_DIRS, PROJECT_STATUS_ORDER, KNOWLEDGE_TYPES, VALIDITY_STATES,
+    createWikiContractCore,
+    setTimeout, clearTimeout, console
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/wiki-scaffold.js'), 'utf8'), sandbox);
+
+  const plugin = {
+    settings: { dashboards: [] },
+    app: {
+      vault: {
+        adapter: { exists: async (p) => files.has(p) },
+        getMarkdownFiles: () => [realTFile],
+        getAbstractFileByPath: (p) => files.get(p) || null,
+        createFolder: async () => {},
+        create: async (p, c) => { createdNotes.push({ path: p, content: c }); return { path: p, basename: '测试笔记' }; },
+        read: async () => '## 核心知识页\n',
+        modify: async () => {}
+      },
+      metadataCache: {
+        getFileCache: (f) => f === realTFile ? { frontmatter: { type: 'project_overview', project: '增长项目' } } : {}
+      },
+      workspace: { getLeaf: () => ({ openFile: async () => {} }) }
+    }
+  };
+
+  const svc = sandbox.createWikiScaffoldService(plugin);
+  await assert.rejects(() => svc.createDepartmentWithDashboard('_wiki'), /保留|排除|非法|无效/);
+  await assert.rejects(() => svc.createKnowledgeNote({ department: '社群部门', projectFolder: '社群部门/../_wiki', title: '越权' }), /无效|非法|路径|排除/);
+
+  svc.openKnowledgeNoteModal('社群部门');
+  const inputs = [...document.body.querySelectorAll('input')];
+  // 1st text input: department, 2nd text input: projectFolder, 3rd text input: title
+  assert.equal(inputs[1]?.value || '', '社群部门/增长项目');
+  // Change projectFolder to another folder and verify frontmatter project syncs
+  inputs[1].value = '社群部门/新项目B';
+  inputs[1].dispatchEvent(new dom.window.Event('input'));
+  inputs[2].value = '测试笔记';
+  inputs[2].dispatchEvent(new dom.window.Event('input'));
+  const createBtn = [...document.body.querySelectorAll('button')].find(b => b.textContent.includes('创建知识页'));
+  createBtn.click();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(createdNotes.length, 1);
+  assert.match(createdNotes[0].content, /project:\s*"新项目B"/);
+});

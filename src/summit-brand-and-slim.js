@@ -39,12 +39,15 @@
       ua.commands.openHome = '打开 SummitDesk 工作台';
       ua.commands.runSetup = '设置 SummitDesk（首次运行向导）';
     }
-    if (ua.about) {
-      ua.about.heading = '关于 SummitDesk';
-      ua.about.setup = '设置 SummitDesk';
+    if (ua.settings && ua.settings.about) {
+      ua.settings.about.heading = '关于 SummitDesk';
+      ua.settings.about.setup = '设置 SummitDesk';
     }
     if (ua.cardPicker && ua.cardPicker.categories) {
       ua.cardPicker.categories.summit = 'SummitDesk 核心卡片';
+    }
+    if (typeof aD !== 'undefined' && aD) {
+      aD.summit = 'layout-grid';
     }
     if (!ua.editors) ua.editors = {};
     if (!ua.editors.kinds) ua.editors.kinds = {};

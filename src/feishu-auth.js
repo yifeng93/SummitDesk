@@ -128,7 +128,7 @@ function createFeishuAuthClient({
     }
     const now = Date.now();
     const expiresInSec = Number(tokenData.expires_in || 7200);
-    const refreshExpiresInSec = Number(tokenData.refresh_token_expires_in || 2592000);
+    const refreshExpiresInSec = Number(tokenData.refresh_token_expires_in || tokenData.refresh_expires_in || 2592000);
     const user = await fetchUserInfo(apiBase, tokenData.access_token);
     return store.save({
       userAccessToken: tokenData.access_token,
@@ -152,6 +152,10 @@ function createFeishuAuthClient({
       }
     }
     if (!code.trim()) throw new Error('未能从输入中解析出授权码 code。');
+    if (!redirectUri) {
+      const creds = store.load();
+      redirectUri = `http://127.0.0.1:${creds.callbackPort || 17890}/feishu/callback`;
+    }
     cancelPendingFlow();
     return exchangeAuthorizationCode(code, redirectUri);
   }
@@ -226,11 +230,12 @@ function createFeishuAuthClient({
             res.end('<!doctype html><html><body><h3>无效的授权回调参数（state 校验失败）</h3></body></html>');
             return;
           }
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
-          res.end('<!doctype html><html><head><meta charset="utf-8"><title>SummitDesk 授权成功</title></head><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>授权成功，可关闭此页面</h2><p>请返回 Obsidian 查看 SummitDesk 工作台。</p></body></html>');
           const boundPort = server.address()?.port || configuredPort;
           const redirectUri = `http://127.0.0.1:${boundPort}/feishu/callback`;
-          closeFlowHandle(flow);
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
+          res.end('<!doctype html><html><head><meta charset="utf-8"><title>SummitDesk 授权成功</title></head><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>授权成功，可关闭此页面</h2><p>请返回 Obsidian 查看 SummitDesk 工作台。</p></body></html>', () => {
+            closeFlowHandle(flow);
+          });
           const updated = await exchangeAuthorizationCode(code, redirectUri);
           finishResolve(updated);
         } catch (error) {
@@ -295,13 +300,16 @@ function createFeishuAuthClient({
     }
     const { status, data } = result;
     const tokenData = data.data || data;
+    if (status === 0 || status === 429 || status >= 500) {
+      throw new Error(data.error_description || data.msg || `刷新飞书令牌暂不可用 (HTTP ${status})，请稍后重试。`);
+    }
     if (status >= 400 || (data.code !== undefined && data.code !== 0) || !tokenData.access_token) {
       store.clearTokens();
       throw makeReauthError(data.error_description || data.msg || '飞书刷新令牌已失效，请重新授权。');
     }
     const now = Date.now();
     const expiresInSec = Number(tokenData.expires_in || 7200);
-    const refreshExpiresInSec = Number(tokenData.refresh_token_expires_in || 2592000);
+    const refreshExpiresInSec = Number(tokenData.refresh_token_expires_in || tokenData.refresh_expires_in || 2592000);
     const updated = store.save({
       userAccessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token || creds.refreshToken,

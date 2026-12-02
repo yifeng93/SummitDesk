@@ -113,6 +113,9 @@
       })
     }],
     liveness: { mode: 'static' },
+    cloneConfig: (src, dst) => {
+      if (src?.deptProjects) dst.deptProjects = { ...src.deptProjects };
+    },
     render(ctx, card, containerEl) {
       const root = containerEl.createDiv({ cls: 'sd-card sd-dept-projects' });
       const deptFolder = String(card?.deptProjects?.departmentFolder || '').trim();

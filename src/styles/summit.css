@@ -1,4 +1,8 @@
 /* SummitDesk scoped styles (.sd-*) respecting Obsidian theme CSS variables */
+.sd-card [hidden] {
+  display: none !important;
+}
+
 .sd-card {
   display: flex;
   flex-direction: column;

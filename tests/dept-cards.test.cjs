@@ -268,4 +268,9 @@ test('dept-recent hides overviews & inactive notes by default, reveals inactive 
   deptInput.dispatchEvent(new env.window.Event('input'));
   assert.equal(card.deptRecent.departmentFolder, '研发部门');
   assert.equal(saved, 1);
+
+  const clonedRecent = { ...card, id: 'c-recent-2' };
+  def.cloneConfig?.(card, clonedRecent);
+  assert.ok(clonedRecent.deptRecent);
+  assert.notEqual(clonedRecent.deptRecent, card.deptRecent);
 });

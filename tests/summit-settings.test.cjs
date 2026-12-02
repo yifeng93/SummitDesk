@@ -188,5 +188,6 @@ test('src/styles/summit.css defines scoped .sd-* rules without unscoped modal ti
   assert.match(css, /\.sd-card\b/);
   assert.match(css, /\.sd-kanban-board\b/);
   assert.match(css, /\.sd-note-inactive\b/);
+  assert.match(css, /\.sd-card\s+\[hidden\]\s*\{[^}]*display:\s*none\s*!important/i);
   assert.doesNotMatch(css, /\.mod-community-plugin\s+\.modal-title\b/);
 });

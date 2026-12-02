@@ -95,6 +95,9 @@
       })
     }],
     liveness: { mode: 'static' },
+    cloneConfig: (src, dst) => {
+      if (src?.feishuTasks) dst.feishuTasks = { ...src.feishuTasks };
+    },
     async render(ctx, card, containerEl) {
       const root = containerEl.createDiv({ cls: 'sd-card sd-feishu-tasks' });
       const services = ctx?.plugin?.feishuServices || (typeof ensureSummitFeishuServices === 'function' ? ensureSummitFeishuServices(ctx?.plugin) : null);
@@ -360,12 +363,33 @@
             st.tasklistGuid ? services.api.listTasklistTasks(st.tasklistGuid) : services.api.listMyTasks()
           ]);
           let sections = [];
+          const secByTask = new Map();
           if (st.tasklistGuid) {
             sections = await services.api.listTasklistSections(st.tasklistGuid);
+            if (typeof services.api.listSectionTasks === 'function' && Array.isArray(sections) && sections.length > 0) {
+              const secResults = await Promise.all(
+                sections.map(s => services.api.listSectionTasks(s.guid).then(items => ({ secGuid: s.guid, items })).catch(() => ({ secGuid: s.guid, items: [] })))
+              );
+              for (const { secGuid, items } of secResults) {
+                for (const item of Array.isArray(items) ? items : []) {
+                  if (item?.guid) secByTask.set(item.guid, secGuid);
+                }
+              }
+            }
           }
           st.tasklists = Array.isArray(tasklists) ? tasklists : [];
           st.sections = Array.isArray(sections) ? sections : [];
-          st.tasks = (Array.isArray(rawTasks) ? rawTasks : []).map(tasksCore.normalizeTask);
+          const enrichedTasks = (Array.isArray(rawTasks) ? rawTasks : []).map((raw) => {
+            if (!st.tasklistGuid) return raw;
+            const existing = Array.isArray(raw.tasklists) ? raw.tasklists : [];
+            const hasCurrent = existing.some(tl => tl?.tasklist_guid === st.tasklistGuid);
+            if (hasCurrent) return raw;
+            const placement = { tasklist_guid: st.tasklistGuid };
+            const secGuid = secByTask.get(raw.guid);
+            if (secGuid) placement.section_guid = secGuid;
+            return { ...raw, tasklists: [...existing, placement] };
+          });
+          st.tasks = enrichedTasks.map(tasksCore.normalizeTask);
           st.lastSyncAt = Date.now();
           st.loadedOnce = true;
           if (services.refreshState) {

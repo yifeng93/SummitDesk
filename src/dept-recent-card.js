@@ -41,6 +41,9 @@
       })
     }],
     liveness: { mode: 'static' },
+    cloneConfig: (src, dst) => {
+      if (src?.deptRecent) dst.deptRecent = { ...src.deptRecent };
+    },
     render(ctx, card, containerEl) {
       const root = containerEl.createDiv({ cls: 'sd-card sd-dept-recent' });
       const cfg = card?.deptRecent || {};

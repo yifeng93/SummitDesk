@@ -291,6 +291,54 @@ test('feishu-tasks renders Kanban/Agenda, quick-create with client_token, and UN
   sel.dispatchEvent(new window.Event('change'));
   assert.equal(card.feishuTasks.viewMode, 'agenda');
   assert.equal(saved, true);
+
+  // cloneConfig deep-copies feishuTasks
+  const cloned = { ...card, id: 'c2' };
+  def.cloneConfig?.(card, cloned);
+  assert.ok(cloned.feishuTasks);
+  assert.notEqual(cloned.feishuTasks, card.feishuTasks);
+});
+
+test('feishu-tasks selecting tasklist handles real Feishu task_summary items (no raw.tasklists) via listSectionTasks', async () => {
+  const { document, window, registered } = loadCardModule('src/feishu-tasks-card.js');
+  const { def } = registered.get('feishu-tasks');
+
+  const ctx = {
+    app: { setting: { open() {}, openTabById() {} }, loadLocalStorage: () => null, saveLocalStorage() {} },
+    plugin: {
+      manifest: { id: 'summit-desk' },
+      feishuServices: {
+        store: { isAuthorized: () => true, load: () => ({ user: { name: '张三', openId: 'ou_self' } }) },
+        api: {
+          listMyTasks: async () => [],
+          listTasklists: async () => [{ guid: 'tl1', name: '核心项目清单' }],
+          listTasklistSections: async () => [{ guid: 's1', name: '进行中' }, { guid: 's2', name: '已完成待验' }],
+          // Real Feishu task_summary payload has NO raw.tasklists field
+          listTasklistTasks: async () => [{ guid: 'ts-1', summary: '接口联调', completed_at: '0' }],
+          listSectionTasks: async (secGuid) => secGuid === 's1'
+            ? [{ guid: 'ts-1', summary: '接口联调', completed_at: '0' }]
+            : [],
+          createTask: async () => ({}),
+          updateTask: async () => ({}),
+          moveTaskToSection: async () => {}
+        },
+        refreshState: { lastFeishuSyncAt: 0 }
+      }
+    }
+  };
+
+  const container = document.body.createDiv();
+  const card = { kind: 'feishu-tasks', feishuTasks: { viewMode: 'kanban', focus: 'all', tasklistGuid: '' } };
+  await def.render(ctx, card, container, { registerDomEvent() {} });
+
+  const listSelect = container.querySelector('.sd-tasklist-select');
+  listSelect.value = 'tl1';
+  listSelect.dispatchEvent(new window.Event('change'));
+  await new Promise(r => setTimeout(r, 20));
+
+  const s1Col = container.querySelector('.sd-kanban-col[data-col-id="s1"]');
+  assert.ok(s1Col, 'section s1 column should render');
+  assert.match(s1Col.textContent, /接口联调/, 'task_summary without raw.tasklists must appear in its section column');
 });
 
 test('workbench-polish throttles Feishu cards within 60s on focus and refreshes after >= 60s without setInterval', () => {

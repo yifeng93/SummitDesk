@@ -15,6 +15,7 @@ function createWikiScaffoldService(plugin) {
     const trimmed = String(raw || '').trim();
     if (!trimmed || trimmed === '.' || trimmed === '..') return false;
     if (/[\\/:*?"<>|\x00-\x1f]/.test(trimmed)) return false;
+    if (typeof WIKI_EXCLUDED_DIRS !== 'undefined' && WIKI_EXCLUDED_DIRS.includes(trimmed)) return false;
     return true;
   }
 
@@ -180,7 +181,15 @@ function createWikiScaffoldService(plugin) {
     linkToOverview = true
   } = {}) {
     const titleClean = sanitizeSegment(title);
-    const folderClean = re.normalizePath(String(projectFolder || '').trim()).replace(/^\/+|\/+$/g, '');
+    const rawFolder = String(projectFolder || '').trim().replace(/\\/g, '/');
+    const rawParts = rawFolder.split('/').filter(Boolean);
+    if (
+      !rawParts.length ||
+      rawParts.some(p => p === '.' || p === '..' || (typeof WIKI_EXCLUDED_DIRS !== 'undefined' && WIKI_EXCLUDED_DIRS.includes(p)))
+    ) {
+      throw new Error('项目目录路径无效：不能包含 .. 或系统保留目录（_wiki/_收件箱/.obsidian）。');
+    }
+    const folderClean = re.normalizePath(rawParts.join('/')).replace(/^\/+|\/+$/g, '');
     if (!folderClean || !titleClean || /^\.+$/.test(titleClean)) {
       throw new Error('请填写有效的项目目录和知识页标题。');
     }
@@ -316,7 +325,10 @@ function createWikiScaffoldService(plugin) {
     onOpen() {
       this.modalEl?.classList?.add('sd-modal');
       this.titleEl.setText('新建规范知识页');
-      const mdFiles = plugin.app.vault.getMarkdownFiles?.() || [];
+      const mdFiles = (plugin.app.vault.getMarkdownFiles?.() || []).map(f => ({
+        ...f,
+        frontmatter: plugin.app.metadataCache?.getFileCache?.(f)?.frontmatter || f?.cache?.frontmatter
+      }));
       const depts = listDepartmentFolders();
       const dept = this.defaultDept || depts[0] || '';
       const projects = dept ? core.collectDepartmentProjects(mdFiles, dept, 'name') : [];
@@ -330,7 +342,12 @@ function createWikiScaffoldService(plugin) {
         linkToOverview: true
       };
       new re.Setting(this.contentEl).setName('所属部门').addText(t => t.setValue(state.department).onChange(v => { state.department = v; }));
-      new re.Setting(this.contentEl).setName('项目目录路径').addText(t => t.setPlaceholder('例如：社群部门/会员成长体系').setValue(state.projectFolder).onChange(v => { state.projectFolder = v; }));
+      new re.Setting(this.contentEl).setName('项目目录路径').addText(t => t.setPlaceholder('例如：社群部门/会员成长体系').setValue(state.projectFolder).onChange(v => {
+        const clean = v.trim();
+        state.projectFolder = clean;
+        const matched = projects.find(p => p.projectDir === clean);
+        state.project = matched ? matched.project : (clean.split('/').filter(Boolean).pop() || '');
+      }));
       new re.Setting(this.contentEl).setName('知识分类 (type)').addDropdown(dd => {
         for (const kt of KNOWLEDGE_TYPES) dd.addOption(kt, kt);
         dd.setValue(state.type).onChange(v => { state.type = v; });

@@ -146,6 +146,9 @@ function ensureSummitFeishuServices(plugin) {
       })
     }],
     liveness: { mode: 'static' },
+    cloneConfig: (src, dst) => {
+      if (src?.feishuCalendar) dst.feishuCalendar = { ...src.feishuCalendar };
+    },
     async render(ctx, card, containerEl) {
       const root = containerEl.createDiv({ cls: 'sd-card sd-feishu-calendar' });
       const services = ctx?.plugin?.feishuServices || ensureSummitFeishuServices(ctx?.plugin);
