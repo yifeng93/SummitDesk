@@ -62,42 +62,12 @@
     return st;
   }
 
-  async function ensureFolder(vault, folderPath) {
-    const clean = re.normalizePath(folderPath).replace(/^\/+|\/+$/g, '');
-    if (!clean) return;
-    const parts = clean.split('/').filter(Boolean);
-    let cur = '';
-    for (const part of parts) {
-      cur = cur ? `${cur}/${part}` : part;
-      if (!(await vault.adapter.exists(cur))) {
-        try { await vault.createFolder(cur); }
-        catch (err) { if (!(await vault.adapter.exists(cur))) throw err; }
-      }
-    }
-  }
-
-  async function writeVaultText(vault, filePath, content) {
-    const norm = re.normalizePath(filePath);
-    const slash = norm.lastIndexOf('/');
-    if (slash > 0) await ensureFolder(vault, norm.slice(0, slash));
-    const existing = vault.getAbstractFileByPath?.(norm);
-    if (existing && typeof vault.modify === 'function') {
-      await vault.modify(existing, content);
-      return existing;
-    }
-    if (await vault.adapter.exists(norm)) {
-      await vault.adapter.write(norm, content);
-      return vault.getAbstractFileByPath?.(norm) || null;
-    }
-    return vault.create(norm, content);
-  }
-
-  async function moveToArchive(vault, sourcePath, rejected = false) {
+  async function moveToArchive(contractCore, vault, sourcePath, rejected = false) {
     if (!sourcePath) return '';
     const norm = re.normalizePath(sourcePath);
     if (!(await vault.adapter.exists(norm))) return '';
     const destDir = rejected ? '_原始归档/已拒绝' : '_原始归档';
-    await ensureFolder(vault, destDir);
+    await contractCore.ensureVaultFolder(vault, destDir, re.normalizePath);
     const baseName = norm.split('/').pop();
     let dest = `${destDir}/${baseName}`;
     if (await vault.adapter.exists(dest)) {
@@ -109,19 +79,6 @@
     }
     await vault.adapter.rename(norm, dest);
     return dest;
-  }
-
-  function findOverviewForPath(app, targetPath) {
-    const dir = targetPath.includes('/') ? targetPath.slice(0, targetPath.lastIndexOf('/')) : '';
-    if (!dir) return null;
-    const prefix = `${dir}/`;
-    const mdFiles = app.vault.getMarkdownFiles?.() || [];
-    for (const f of mdFiles) {
-      if (!f.path.startsWith(prefix)) continue;
-      const fm = app.metadataCache?.getFileCache?.(f)?.frontmatter;
-      if (fm?.type === 'project_overview') return f;
-    }
-    return app.vault.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
   }
 
   const cardDef = {
@@ -536,9 +493,9 @@
           const skipped = [];
           for (const { act } of resolvedActions) {
             if (!act.enabled) { skipped.push(act); continue; }
-            const writtenFile = await writeVaultText(vault, act.target_path, act.proposed_content);
+            const writtenFile = await contractCore.writeVaultFile(vault, act.target_path, act.proposed_content, re.normalizePath);
             if (act.operation === 'CREATE') {
-              const overviewFile = findOverviewForPath(ctx.app, act.target_path);
+              const overviewFile = contractCore.findOverviewFile(ctx.app, act.target_path, true, re.normalizePath);
               if (overviewFile) {
                 const oldOv = await vault.read(overviewFile);
                 const noteName = (writtenFile?.basename || act.target_path.split('/').pop().replace(/\.md$/i, ''));
@@ -549,7 +506,7 @@
             applied.push(act);
           }
 
-          const archivedTo = await moveToArchive(vault, selected.source_file, false);
+          const archivedTo = await moveToArchive(contractCore, vault, selected.source_file, false);
           const logPath = '_wiki/log.md';
           const prevLog = (await vault.adapter.exists(logPath))
             ? await vault.adapter.read(logPath)
@@ -561,7 +518,7 @@
             applied,
             skipped
           });
-          await writeVaultText(vault, logPath, nextLog);
+          await contractCore.writeVaultFile(vault, logPath, nextLog, re.normalizePath);
           await vault.adapter.remove(selected.filePath);
           try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
 
@@ -617,7 +574,7 @@
 
       rejectBtn.addEventListener('click', async () => {
         try {
-          const archivedTo = rejectArchCb.checked ? await moveToArchive(vault, selected.source_file, true) : '';
+          const archivedTo = rejectArchCb.checked ? await moveToArchive(contractCore, vault, selected.source_file, true) : '';
           const logPath = '_wiki/log.md';
           const prevLog = (await vault.adapter.exists(logPath))
             ? await vault.adapter.read(logPath)
@@ -628,7 +585,7 @@
             archivedTo,
             reason: feedbackInput.value.trim()
           });
-          await writeVaultText(vault, logPath, nextLog);
+          await contractCore.writeVaultFile(vault, logPath, nextLog, re.normalizePath);
           await vault.adapter.remove(selected.filePath);
           showNotice('已拒绝并删除提案。');
           st.selectedPath = '';

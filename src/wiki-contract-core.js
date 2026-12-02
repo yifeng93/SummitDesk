@@ -668,29 +668,96 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     return `${trimmed}\n${block}\n`;
   }
 
+  function hasWikiLink(content, targetName) {
+    const clean = String(targetName || '').trim();
+    if (!clean) return false;
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`).test(content);
+  }
+
   function appendBacklinkToOverview(content, noteName) {
     const cleanName = String(noteName || '').replace(/\.md$/i, '').trim();
-    if (!cleanName) return content;
-    const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
-    if (existsRe.test(content)) return content;
+    if (!cleanName || hasWikiLink(content, cleanName)) return content;
     return appendSectionLines(content, '核心知识页', [`- [[${cleanName}]]`]);
   }
 
   function appendAttachmentsToOverview(content, attachments = []) {
-    let next = content;
     const toAppend = [];
     for (const att of Array.isArray(attachments) ? attachments : []) {
       const attName = typeof att === 'string' ? att.trim() : String(att?.name || '').trim();
-      if (!attName) continue;
-      const escaped = attName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
-      if (!existsRe.test(next)) {
+      if (attName && !hasWikiLink(content, attName)) {
         toAppend.push(`- [[${attName}]]`);
       }
     }
-    if (!toAppend.length) return next;
-    return appendSectionLines(next, '项目附件', toAppend);
+    return toAppend.length ? appendSectionLines(content, '项目附件', toAppend) : content;
+  }
+
+  async function ensureVaultFolder(vault, folderPath, normalize = (p) => String(p || '')) {
+    const clean = normalize(folderPath).replace(/^\/+|\/+$/g, '');
+    if (!clean) return;
+    let cur = '';
+    for (const part of clean.split('/').filter(Boolean)) {
+      cur = cur ? `${cur}/${part}` : part;
+      if (!(await vault.adapter.exists(cur))) {
+        try { await vault.createFolder(cur); }
+        catch (error) { if (!(await vault.adapter.exists(cur))) throw error; }
+      }
+    }
+  }
+
+  async function writeVaultFile(vault, filePath, content, normalize = (p) => String(p || '')) {
+    const norm = normalize(filePath);
+    const slash = norm.lastIndexOf('/');
+    if (slash > 0) await ensureVaultFolder(vault, norm.slice(0, slash), normalize);
+    const existing = vault.getAbstractFileByPath?.(norm);
+    if (existing && typeof vault.modify === 'function') {
+      await vault.modify(existing, content);
+      return existing;
+    }
+    if (await vault.adapter?.exists?.(norm) && typeof vault.adapter?.write === 'function') {
+      await vault.adapter.write(norm, content);
+      return vault.getAbstractFileByPath?.(norm) || null;
+    }
+    if (typeof vault.create === 'function') return vault.create(norm, content);
+    if (typeof vault.adapter?.write === 'function') await vault.adapter.write(norm, content);
+    return null;
+  }
+
+  function findOverviewFile(app, folderOrFilePath, isFilePath = false, normalize = (p) => String(p || '')) {
+    const raw = String(folderOrFilePath || '');
+    const dir = isFilePath
+      ? (raw.includes('/') ? raw.slice(0, raw.lastIndexOf('/')) : '')
+      : normalize(raw).replace(/\/+$/, '');
+    if (!dir) return null;
+    const prefix = `${dir}/`;
+    for (const f of app?.vault?.getMarkdownFiles?.() || []) {
+      if (f.path.startsWith(prefix) && app.metadataCache?.getFileCache?.(f)?.frontmatter?.type === 'project_overview') {
+        return f;
+      }
+    }
+    return app?.vault?.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
+  }
+
+  async function openVaultFile(ctx, file) {
+    if (!file) return;
+    try {
+      const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
+      await leaf?.openFile?.(file);
+    } catch {}
+  }
+
+  function bindClickableRow(rowEl, handler) {
+    if (!rowEl || typeof handler !== 'function') return;
+    rowEl.addEventListener('click', (e) => {
+      if (e.target?.closest?.('button')) return;
+      handler(e);
+    });
+    rowEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handler(e);
+      }
+    });
   }
 
   return {
@@ -708,7 +775,12 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     buildProjectOverviewMarkdown,
     buildKnowledgeNoteMarkdown,
     appendBacklinkToOverview,
-    appendAttachmentsToOverview
+    appendAttachmentsToOverview,
+    ensureVaultFolder,
+    writeVaultFile,
+    findOverviewFile,
+    openVaultFile,
+    bindClickableRow
   };
 }
 

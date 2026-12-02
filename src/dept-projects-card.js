@@ -1,29 +1,8 @@
 /* Department Projects Dashboard card: scans type:project_overview notes in a bound department directory. */
 ;(() => {
-  function openVaultFile(ctx, file) {
-    if (!file) return;
-    const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
-    leaf?.openFile?.(file);
-  }
-
-  function statusClass(status) {
-    switch (status) {
-      case '进行中': return 'sd-status-active';
-      case '筹备中': return 'sd-status-planning';
-      case '暂停': return 'sd-status-paused';
-      case '已归档': return 'sd-status-archived';
-      default: return 'sd-status-active';
-    }
-  }
-
-  function kindLabel(kind) {
-    if (typeof PROJECT_KIND_LABELS !== 'undefined' && PROJECT_KIND_LABELS[kind]) {
-      return PROJECT_KIND_LABELS[kind];
-    }
-    if (kind === 'direction') return '长期主题';
-    if (kind === 'asset') return '可复用模块';
-    return '活动/项目';
-  }
+  const STATUS_CLASS_MAP = { 进行中: 'sd-status-active', 筹备中: 'sd-status-planning', 暂停: 'sd-status-paused', 已归档: 'sd-status-archived' };
+  const statusClass = (status) => STATUS_CLASS_MAP[status] || 'sd-status-active';
+  const kindLabel = (kind) => (typeof PROJECT_KIND_LABELS !== 'undefined' && PROJECT_KIND_LABELS[kind]) || '活动/项目';
 
   class QuickUpdateProjectModal extends re.Modal {
     constructor(app, projectItem, core, onSaved) {
@@ -268,7 +247,7 @@
           text: titleText,
           attr: { type: 'button', title: proj.project }
         });
-        titleBtn.addEventListener('click', () => openVaultFile(ctx, rawFile));
+        titleBtn.addEventListener('click', () => core.openVaultFile(ctx, rawFile));
 
         const headRight = head.createDiv({ cls: 'sd-project-head-right' });
         const projKind = proj.projectKind || 'initiative';
@@ -335,62 +314,40 @@
         const renderDrawer = () => {
           drawer.empty();
           if (drawer.hidden) return;
+          const appendDrawerRow = ({ cls, text, targetFile, inactive = false, badge, warnBadge }) => {
+            const row = drawer.createDiv({ cls, attr: { role: 'button', tabindex: '0', title: text } });
+            const linkBtn = row.createEl('button', {
+              cls: `sd-subnote-link${inactive ? ' sd-note-inactive' : ''}`,
+              text,
+              attr: { type: 'button', title: text }
+            });
+            const open = () => core.openVaultFile(ctx, targetFile);
+            linkBtn.addEventListener('click', open);
+            core.bindClickableRow(row, open);
+            row.createSpan({ cls: 'sd-type-badge', text: badge });
+            if (warnBadge) row.createSpan({ cls: 'sd-validity-badge', text: warnBadge });
+          };
           if (!proj.subNotes.length && !proj.attachments?.length) {
             drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页与附件' });
           } else {
             for (const sub of proj.subNotes) {
-              const targetFile = sub.file?.fileRef || sub.file;
-              const subRow = drawer.createDiv({
+              appendDrawerRow({
                 cls: 'sd-subnote-row',
-                attr: { role: 'button', tabindex: '0', title: sub.basename }
-              });
-              const linkBtn = subRow.createEl('button', {
-                cls: `sd-subnote-link${sub.validity !== 'current' ? ' sd-note-inactive' : ''}`,
                 text: sub.basename,
-                attr: { type: 'button', title: sub.basename }
+                targetFile: sub.file?.fileRef || sub.file,
+                inactive: sub.validity !== 'current',
+                badge: sub.type,
+                warnBadge: sub.validity === 'superseded' ? '已替代' : sub.validity !== 'current' ? '已失效' : ''
               });
-              linkBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
-              subRow.addEventListener('click', (e) => {
-                if (e.target?.closest?.('button')) return;
-                openVaultFile(ctx, targetFile);
-              });
-              subRow.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openVaultFile(ctx, targetFile);
-                }
-              });
-              subRow.createSpan({ cls: 'sd-type-badge', text: sub.type });
-              if (sub.validity !== 'current') {
-                subRow.createSpan({ cls: 'sd-validity-badge', text: sub.validity === 'superseded' ? '已替代' : '已失效' });
-              }
             }
             for (const att of proj.attachments || []) {
-              const targetAtt = att.file?.fileRef || att.file;
-              const attRow = drawer.createDiv({
+              appendDrawerRow({
                 cls: 'sd-subnote-row sd-attachment-row',
-                attr: { role: 'button', tabindex: '0', title: att.name }
-              });
-              const linkBtn = attRow.createEl('button', {
-                cls: 'sd-subnote-link',
                 text: att.name,
-                attr: { type: 'button', title: att.name }
+                targetFile: att.file?.fileRef || att.file,
+                badge: att.ext.toUpperCase(),
+                warnBadge: proj.unlinkedAttachments?.some(u => u.path === att.path) ? '未挂链' : ''
               });
-              linkBtn.addEventListener('click', () => openVaultFile(ctx, targetAtt));
-              attRow.addEventListener('click', (e) => {
-                if (e.target?.closest?.('button')) return;
-                openVaultFile(ctx, targetAtt);
-              });
-              attRow.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openVaultFile(ctx, targetAtt);
-                }
-              });
-              attRow.createSpan({ cls: 'sd-type-badge', text: att.ext.toUpperCase() });
-              if (proj.unlinkedAttachments?.some(u => u.path === att.path)) {
-                attRow.createSpan({ cls: 'sd-validity-badge', text: '未挂链' });
-              }
             }
           }
           const addNoteBtn = drawer.createEl('button', {

@@ -67,8 +67,7 @@
   gap: 6px;
 }
 
-.sd-seg-group,
-.sd-pill-group {
+.sd-seg-group {
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -84,8 +83,7 @@
   box-sizing: border-box;
 }
 
-.sd-seg-group::-webkit-scrollbar,
-.sd-pill-group::-webkit-scrollbar {
+.sd-seg-group::-webkit-scrollbar {
   display: none;
 }
 
@@ -264,8 +262,7 @@ textarea.sd-input {
 }
 
 .sd-empty-desc,
-.sd-empty-inline,
-.sd-loading {
+.sd-empty-inline {
   color: var(--text-muted);
   font-size: var(--sd-fs-meta);
 }

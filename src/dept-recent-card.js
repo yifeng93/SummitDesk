@@ -1,11 +1,5 @@
 /* Department Recent Updates card: lists recent formal knowledge notes under a department folder. */
 ;(() => {
-  function openVaultFile(ctx, file) {
-    if (!file) return;
-    const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
-    leaf?.openFile?.(file);
-  }
-
   const cardStateMap = new WeakMap();
 
   function getState(card) {
@@ -109,17 +103,9 @@
           text: note.basename,
           attr: { type: 'button', title: note.basename }
         });
-        titleBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
-        row.addEventListener('click', (e) => {
-          if (e.target?.closest?.('button')) return;
-          openVaultFile(ctx, targetFile);
-        });
-        row.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openVaultFile(ctx, targetFile);
-          }
-        });
+        const open = () => core.openVaultFile(ctx, targetFile);
+        titleBtn.addEventListener('click', open);
+        core.bindClickableRow(row, open);
 
         const badges = row.createDiv({ cls: 'sd-recent-badges' });
         if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project, attr: { title: note.project } });

@@ -5033,29 +5033,96 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     return `${trimmed}\n${block}\n`;
   }
 
+  function hasWikiLink(content, targetName) {
+    const clean = String(targetName || '').trim();
+    if (!clean) return false;
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`).test(content);
+  }
+
   function appendBacklinkToOverview(content, noteName) {
     const cleanName = String(noteName || '').replace(/\.md$/i, '').trim();
-    if (!cleanName) return content;
-    const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
-    if (existsRe.test(content)) return content;
+    if (!cleanName || hasWikiLink(content, cleanName)) return content;
     return appendSectionLines(content, '核心知识页', [`- [[${cleanName}]]`]);
   }
 
   function appendAttachmentsToOverview(content, attachments = []) {
-    let next = content;
     const toAppend = [];
     for (const att of Array.isArray(attachments) ? attachments : []) {
       const attName = typeof att === 'string' ? att.trim() : String(att?.name || '').trim();
-      if (!attName) continue;
-      const escaped = attName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
-      if (!existsRe.test(next)) {
+      if (attName && !hasWikiLink(content, attName)) {
         toAppend.push(`- [[${attName}]]`);
       }
     }
-    if (!toAppend.length) return next;
-    return appendSectionLines(next, '项目附件', toAppend);
+    return toAppend.length ? appendSectionLines(content, '项目附件', toAppend) : content;
+  }
+
+  async function ensureVaultFolder(vault, folderPath, normalize = (p) => String(p || '')) {
+    const clean = normalize(folderPath).replace(/^\/+|\/+$/g, '');
+    if (!clean) return;
+    let cur = '';
+    for (const part of clean.split('/').filter(Boolean)) {
+      cur = cur ? `${cur}/${part}` : part;
+      if (!(await vault.adapter.exists(cur))) {
+        try { await vault.createFolder(cur); }
+        catch (error) { if (!(await vault.adapter.exists(cur))) throw error; }
+      }
+    }
+  }
+
+  async function writeVaultFile(vault, filePath, content, normalize = (p) => String(p || '')) {
+    const norm = normalize(filePath);
+    const slash = norm.lastIndexOf('/');
+    if (slash > 0) await ensureVaultFolder(vault, norm.slice(0, slash), normalize);
+    const existing = vault.getAbstractFileByPath?.(norm);
+    if (existing && typeof vault.modify === 'function') {
+      await vault.modify(existing, content);
+      return existing;
+    }
+    if (await vault.adapter?.exists?.(norm) && typeof vault.adapter?.write === 'function') {
+      await vault.adapter.write(norm, content);
+      return vault.getAbstractFileByPath?.(norm) || null;
+    }
+    if (typeof vault.create === 'function') return vault.create(norm, content);
+    if (typeof vault.adapter?.write === 'function') await vault.adapter.write(norm, content);
+    return null;
+  }
+
+  function findOverviewFile(app, folderOrFilePath, isFilePath = false, normalize = (p) => String(p || '')) {
+    const raw = String(folderOrFilePath || '');
+    const dir = isFilePath
+      ? (raw.includes('/') ? raw.slice(0, raw.lastIndexOf('/')) : '')
+      : normalize(raw).replace(/\/+$/, '');
+    if (!dir) return null;
+    const prefix = `${dir}/`;
+    for (const f of app?.vault?.getMarkdownFiles?.() || []) {
+      if (f.path.startsWith(prefix) && app.metadataCache?.getFileCache?.(f)?.frontmatter?.type === 'project_overview') {
+        return f;
+      }
+    }
+    return app?.vault?.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
+  }
+
+  async function openVaultFile(ctx, file) {
+    if (!file) return;
+    try {
+      const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
+      await leaf?.openFile?.(file);
+    } catch {}
+  }
+
+  function bindClickableRow(rowEl, handler) {
+    if (!rowEl || typeof handler !== 'function') return;
+    rowEl.addEventListener('click', (e) => {
+      if (e.target?.closest?.('button')) return;
+      handler(e);
+    });
+    rowEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handler(e);
+      }
+    });
   }
 
   return {
@@ -5073,7 +5140,12 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     buildProjectOverviewMarkdown,
     buildKnowledgeNoteMarkdown,
     appendBacklinkToOverview,
-    appendAttachmentsToOverview
+    appendAttachmentsToOverview,
+    ensureVaultFolder,
+    writeVaultFile,
+    findOverviewFile,
+    openVaultFile,
+    bindClickableRow
   };
 }
 
@@ -5111,22 +5183,8 @@ function createWikiScaffoldService(plugin) {
     return true;
   }
 
-  async function ensureFolder(folderPath) {
-    const clean = re.normalizePath(folderPath).replace(/^\/+|\/+$/g, '');
-    if (!clean) return;
-    const parts = clean.split('/').filter(Boolean);
-    let current = '';
-    for (const part of parts) {
-      current = current ? `${current}/${part}` : part;
-      if (!(await plugin.app.vault.adapter.exists(current))) {
-        try {
-          await plugin.app.vault.createFolder(current);
-        } catch (error) {
-          if (!(await plugin.app.vault.adapter.exists(current))) throw error;
-        }
-      }
-    }
-  }
+  const ensureFolder = (folderPath) => core.ensureVaultFolder(plugin.app.vault, folderPath, re.normalizePath);
+  const writeOrOverwriteFile = (filePath, content) => core.writeVaultFile(plugin.app.vault, filePath, content, re.normalizePath);
 
   async function ensureFile(filePath, content, created, skipped) {
     const norm = re.normalizePath(filePath);
@@ -5139,29 +5197,6 @@ function createWikiScaffoldService(plugin) {
     const file = await plugin.app.vault.create(norm, content);
     created.push(norm);
     return file;
-  }
-
-  async function writeOrOverwriteFile(filePath, content) {
-    const norm = re.normalizePath(filePath);
-    const slash = norm.lastIndexOf('/');
-    if (slash > 0) await ensureFolder(norm.slice(0, slash));
-    const existing = plugin.app.vault.getAbstractFileByPath?.(norm);
-    if (existing && typeof plugin.app.vault.modify === 'function') {
-      await plugin.app.vault.modify(existing, content);
-      return existing;
-    }
-    if (await plugin.app.vault.adapter?.exists?.(norm) && typeof plugin.app.vault.adapter?.write === 'function') {
-      await plugin.app.vault.adapter.write(norm, content);
-      return plugin.app.vault.getAbstractFileByPath?.(norm) || null;
-    }
-    if (typeof plugin.app.vault.create === 'function') {
-      return await plugin.app.vault.create(norm, content);
-    }
-    if (typeof plugin.app.vault.adapter?.write === 'function') {
-      await plugin.app.vault.adapter.write(norm, content);
-      return null;
-    }
-    return null;
   }
 
   async function rebuildWikiIndex() {
@@ -5290,13 +5325,6 @@ function createWikiScaffoldService(plugin) {
     return { folder, dashboardId };
   }
 
-  async function openNoteFile(file) {
-    try {
-      const leaf = plugin.app.workspace.getLeaf?.(true);
-      if (leaf && typeof leaf.openFile === 'function') await leaf.openFile(file);
-    } catch {}
-  }
-
   async function createProject({ department, project, projectKind = 'initiative', status = '进行中', summary = '', progress = '', nextStep = '', usedModules = [] } = {}) {
     const deptClean = re.normalizePath(String(department || '').trim()).replace(/^\/+|\/+$/g, '');
     const projClean = sanitizeSegment(project);
@@ -5321,20 +5349,11 @@ function createWikiScaffoldService(plugin) {
     });
     const file = await plugin.app.vault.create(overviewPath, content);
     try { await rebuildWikiIndex(); } catch {}
-    await openNoteFile(file);
+    await core.openVaultFile({ app: plugin.app }, file);
     return file;
   }
 
-  function findOverviewFile(projectFolder) {
-    const prefix = `${re.normalizePath(projectFolder).replace(/\/+$/, '')}/`;
-    const mdFiles = plugin.app.vault.getMarkdownFiles?.() || [];
-    for (const f of mdFiles) {
-      if (!f.path.startsWith(prefix)) continue;
-      const fm = plugin.app.metadataCache?.getFileCache?.(f)?.frontmatter;
-      if (fm?.type === 'project_overview') return f;
-    }
-    return plugin.app.vault.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
-  }
+  const findOverviewFile = (projectFolder) => core.findOverviewFile(plugin.app, projectFolder, false, re.normalizePath);
 
   async function createKnowledgeNote({
     department,
@@ -5385,7 +5404,7 @@ function createWikiScaffoldService(plugin) {
     }
 
     try { await rebuildWikiIndex(); } catch {}
-    await openNoteFile(file);
+    await core.openVaultFile({ app: plugin.app }, file);
     return file;
   }
 
@@ -5619,30 +5638,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
 /* Department Projects Dashboard card: scans type:project_overview notes in a bound department directory. */
 ;(() => {
-  function openVaultFile(ctx, file) {
-    if (!file) return;
-    const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
-    leaf?.openFile?.(file);
-  }
-
-  function statusClass(status) {
-    switch (status) {
-      case '进行中': return 'sd-status-active';
-      case '筹备中': return 'sd-status-planning';
-      case '暂停': return 'sd-status-paused';
-      case '已归档': return 'sd-status-archived';
-      default: return 'sd-status-active';
-    }
-  }
-
-  function kindLabel(kind) {
-    if (typeof PROJECT_KIND_LABELS !== 'undefined' && PROJECT_KIND_LABELS[kind]) {
-      return PROJECT_KIND_LABELS[kind];
-    }
-    if (kind === 'direction') return '长期主题';
-    if (kind === 'asset') return '可复用模块';
-    return '活动/项目';
-  }
+  const STATUS_CLASS_MAP = { 进行中: 'sd-status-active', 筹备中: 'sd-status-planning', 暂停: 'sd-status-paused', 已归档: 'sd-status-archived' };
+  const statusClass = (status) => STATUS_CLASS_MAP[status] || 'sd-status-active';
+  const kindLabel = (kind) => (typeof PROJECT_KIND_LABELS !== 'undefined' && PROJECT_KIND_LABELS[kind]) || '活动/项目';
 
   class QuickUpdateProjectModal extends re.Modal {
     constructor(app, projectItem, core, onSaved) {
@@ -5887,7 +5885,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           text: titleText,
           attr: { type: 'button', title: proj.project }
         });
-        titleBtn.addEventListener('click', () => openVaultFile(ctx, rawFile));
+        titleBtn.addEventListener('click', () => core.openVaultFile(ctx, rawFile));
 
         const headRight = head.createDiv({ cls: 'sd-project-head-right' });
         const projKind = proj.projectKind || 'initiative';
@@ -5954,62 +5952,40 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         const renderDrawer = () => {
           drawer.empty();
           if (drawer.hidden) return;
+          const appendDrawerRow = ({ cls, text, targetFile, inactive = false, badge, warnBadge }) => {
+            const row = drawer.createDiv({ cls, attr: { role: 'button', tabindex: '0', title: text } });
+            const linkBtn = row.createEl('button', {
+              cls: `sd-subnote-link${inactive ? ' sd-note-inactive' : ''}`,
+              text,
+              attr: { type: 'button', title: text }
+            });
+            const open = () => core.openVaultFile(ctx, targetFile);
+            linkBtn.addEventListener('click', open);
+            core.bindClickableRow(row, open);
+            row.createSpan({ cls: 'sd-type-badge', text: badge });
+            if (warnBadge) row.createSpan({ cls: 'sd-validity-badge', text: warnBadge });
+          };
           if (!proj.subNotes.length && !proj.attachments?.length) {
             drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页与附件' });
           } else {
             for (const sub of proj.subNotes) {
-              const targetFile = sub.file?.fileRef || sub.file;
-              const subRow = drawer.createDiv({
+              appendDrawerRow({
                 cls: 'sd-subnote-row',
-                attr: { role: 'button', tabindex: '0', title: sub.basename }
-              });
-              const linkBtn = subRow.createEl('button', {
-                cls: `sd-subnote-link${sub.validity !== 'current' ? ' sd-note-inactive' : ''}`,
                 text: sub.basename,
-                attr: { type: 'button', title: sub.basename }
+                targetFile: sub.file?.fileRef || sub.file,
+                inactive: sub.validity !== 'current',
+                badge: sub.type,
+                warnBadge: sub.validity === 'superseded' ? '已替代' : sub.validity !== 'current' ? '已失效' : ''
               });
-              linkBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
-              subRow.addEventListener('click', (e) => {
-                if (e.target?.closest?.('button')) return;
-                openVaultFile(ctx, targetFile);
-              });
-              subRow.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openVaultFile(ctx, targetFile);
-                }
-              });
-              subRow.createSpan({ cls: 'sd-type-badge', text: sub.type });
-              if (sub.validity !== 'current') {
-                subRow.createSpan({ cls: 'sd-validity-badge', text: sub.validity === 'superseded' ? '已替代' : '已失效' });
-              }
             }
             for (const att of proj.attachments || []) {
-              const targetAtt = att.file?.fileRef || att.file;
-              const attRow = drawer.createDiv({
+              appendDrawerRow({
                 cls: 'sd-subnote-row sd-attachment-row',
-                attr: { role: 'button', tabindex: '0', title: att.name }
-              });
-              const linkBtn = attRow.createEl('button', {
-                cls: 'sd-subnote-link',
                 text: att.name,
-                attr: { type: 'button', title: att.name }
+                targetFile: att.file?.fileRef || att.file,
+                badge: att.ext.toUpperCase(),
+                warnBadge: proj.unlinkedAttachments?.some(u => u.path === att.path) ? '未挂链' : ''
               });
-              linkBtn.addEventListener('click', () => openVaultFile(ctx, targetAtt));
-              attRow.addEventListener('click', (e) => {
-                if (e.target?.closest?.('button')) return;
-                openVaultFile(ctx, targetAtt);
-              });
-              attRow.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openVaultFile(ctx, targetAtt);
-                }
-              });
-              attRow.createSpan({ cls: 'sd-type-badge', text: att.ext.toUpperCase() });
-              if (proj.unlinkedAttachments?.some(u => u.path === att.path)) {
-                attRow.createSpan({ cls: 'sd-validity-badge', text: '未挂链' });
-              }
             }
           }
           const addNoteBtn = drawer.createEl('button', {
@@ -6079,12 +6055,6 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
 /* Department Recent Updates card: lists recent formal knowledge notes under a department folder. */
 ;(() => {
-  function openVaultFile(ctx, file) {
-    if (!file) return;
-    const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
-    leaf?.openFile?.(file);
-  }
-
   const cardStateMap = new WeakMap();
 
   function getState(card) {
@@ -6188,17 +6158,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           text: note.basename,
           attr: { type: 'button', title: note.basename }
         });
-        titleBtn.addEventListener('click', () => openVaultFile(ctx, targetFile));
-        row.addEventListener('click', (e) => {
-          if (e.target?.closest?.('button')) return;
-          openVaultFile(ctx, targetFile);
-        });
-        row.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openVaultFile(ctx, targetFile);
-          }
-        });
+        const open = () => core.openVaultFile(ctx, targetFile);
+        titleBtn.addEventListener('click', open);
+        core.bindClickableRow(row, open);
 
         const badges = row.createDiv({ cls: 'sd-recent-badges' });
         if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project, attr: { title: note.project } });
@@ -6589,42 +6551,12 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     return st;
   }
 
-  async function ensureFolder(vault, folderPath) {
-    const clean = re.normalizePath(folderPath).replace(/^\/+|\/+$/g, '');
-    if (!clean) return;
-    const parts = clean.split('/').filter(Boolean);
-    let cur = '';
-    for (const part of parts) {
-      cur = cur ? `${cur}/${part}` : part;
-      if (!(await vault.adapter.exists(cur))) {
-        try { await vault.createFolder(cur); }
-        catch (err) { if (!(await vault.adapter.exists(cur))) throw err; }
-      }
-    }
-  }
-
-  async function writeVaultText(vault, filePath, content) {
-    const norm = re.normalizePath(filePath);
-    const slash = norm.lastIndexOf('/');
-    if (slash > 0) await ensureFolder(vault, norm.slice(0, slash));
-    const existing = vault.getAbstractFileByPath?.(norm);
-    if (existing && typeof vault.modify === 'function') {
-      await vault.modify(existing, content);
-      return existing;
-    }
-    if (await vault.adapter.exists(norm)) {
-      await vault.adapter.write(norm, content);
-      return vault.getAbstractFileByPath?.(norm) || null;
-    }
-    return vault.create(norm, content);
-  }
-
-  async function moveToArchive(vault, sourcePath, rejected = false) {
+  async function moveToArchive(contractCore, vault, sourcePath, rejected = false) {
     if (!sourcePath) return '';
     const norm = re.normalizePath(sourcePath);
     if (!(await vault.adapter.exists(norm))) return '';
     const destDir = rejected ? '_原始归档/已拒绝' : '_原始归档';
-    await ensureFolder(vault, destDir);
+    await contractCore.ensureVaultFolder(vault, destDir, re.normalizePath);
     const baseName = norm.split('/').pop();
     let dest = `${destDir}/${baseName}`;
     if (await vault.adapter.exists(dest)) {
@@ -6636,19 +6568,6 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     }
     await vault.adapter.rename(norm, dest);
     return dest;
-  }
-
-  function findOverviewForPath(app, targetPath) {
-    const dir = targetPath.includes('/') ? targetPath.slice(0, targetPath.lastIndexOf('/')) : '';
-    if (!dir) return null;
-    const prefix = `${dir}/`;
-    const mdFiles = app.vault.getMarkdownFiles?.() || [];
-    for (const f of mdFiles) {
-      if (!f.path.startsWith(prefix)) continue;
-      const fm = app.metadataCache?.getFileCache?.(f)?.frontmatter;
-      if (fm?.type === 'project_overview') return f;
-    }
-    return app.vault.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
   }
 
   const cardDef = {
@@ -7063,9 +6982,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           const skipped = [];
           for (const { act } of resolvedActions) {
             if (!act.enabled) { skipped.push(act); continue; }
-            const writtenFile = await writeVaultText(vault, act.target_path, act.proposed_content);
+            const writtenFile = await contractCore.writeVaultFile(vault, act.target_path, act.proposed_content, re.normalizePath);
             if (act.operation === 'CREATE') {
-              const overviewFile = findOverviewForPath(ctx.app, act.target_path);
+              const overviewFile = contractCore.findOverviewFile(ctx.app, act.target_path, true, re.normalizePath);
               if (overviewFile) {
                 const oldOv = await vault.read(overviewFile);
                 const noteName = (writtenFile?.basename || act.target_path.split('/').pop().replace(/\.md$/i, ''));
@@ -7076,7 +6995,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             applied.push(act);
           }
 
-          const archivedTo = await moveToArchive(vault, selected.source_file, false);
+          const archivedTo = await moveToArchive(contractCore, vault, selected.source_file, false);
           const logPath = '_wiki/log.md';
           const prevLog = (await vault.adapter.exists(logPath))
             ? await vault.adapter.read(logPath)
@@ -7088,7 +7007,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             applied,
             skipped
           });
-          await writeVaultText(vault, logPath, nextLog);
+          await contractCore.writeVaultFile(vault, logPath, nextLog, re.normalizePath);
           await vault.adapter.remove(selected.filePath);
           try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
 
@@ -7144,7 +7063,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
       rejectBtn.addEventListener('click', async () => {
         try {
-          const archivedTo = rejectArchCb.checked ? await moveToArchive(vault, selected.source_file, true) : '';
+          const archivedTo = rejectArchCb.checked ? await moveToArchive(contractCore, vault, selected.source_file, true) : '';
           const logPath = '_wiki/log.md';
           const prevLog = (await vault.adapter.exists(logPath))
             ? await vault.adapter.read(logPath)
@@ -7155,7 +7074,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             archivedTo,
             reason: feedbackInput.value.trim()
           });
-          await writeVaultText(vault, logPath, nextLog);
+          await contractCore.writeVaultFile(vault, logPath, nextLog, re.normalizePath);
           await vault.adapter.remove(selected.filePath);
           showNotice('已拒绝并删除提案。');
           st.selectedPath = '';

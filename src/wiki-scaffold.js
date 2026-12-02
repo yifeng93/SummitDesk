@@ -19,22 +19,8 @@ function createWikiScaffoldService(plugin) {
     return true;
   }
 
-  async function ensureFolder(folderPath) {
-    const clean = re.normalizePath(folderPath).replace(/^\/+|\/+$/g, '');
-    if (!clean) return;
-    const parts = clean.split('/').filter(Boolean);
-    let current = '';
-    for (const part of parts) {
-      current = current ? `${current}/${part}` : part;
-      if (!(await plugin.app.vault.adapter.exists(current))) {
-        try {
-          await plugin.app.vault.createFolder(current);
-        } catch (error) {
-          if (!(await plugin.app.vault.adapter.exists(current))) throw error;
-        }
-      }
-    }
-  }
+  const ensureFolder = (folderPath) => core.ensureVaultFolder(plugin.app.vault, folderPath, re.normalizePath);
+  const writeOrOverwriteFile = (filePath, content) => core.writeVaultFile(plugin.app.vault, filePath, content, re.normalizePath);
 
   async function ensureFile(filePath, content, created, skipped) {
     const norm = re.normalizePath(filePath);
@@ -47,29 +33,6 @@ function createWikiScaffoldService(plugin) {
     const file = await plugin.app.vault.create(norm, content);
     created.push(norm);
     return file;
-  }
-
-  async function writeOrOverwriteFile(filePath, content) {
-    const norm = re.normalizePath(filePath);
-    const slash = norm.lastIndexOf('/');
-    if (slash > 0) await ensureFolder(norm.slice(0, slash));
-    const existing = plugin.app.vault.getAbstractFileByPath?.(norm);
-    if (existing && typeof plugin.app.vault.modify === 'function') {
-      await plugin.app.vault.modify(existing, content);
-      return existing;
-    }
-    if (await plugin.app.vault.adapter?.exists?.(norm) && typeof plugin.app.vault.adapter?.write === 'function') {
-      await plugin.app.vault.adapter.write(norm, content);
-      return plugin.app.vault.getAbstractFileByPath?.(norm) || null;
-    }
-    if (typeof plugin.app.vault.create === 'function') {
-      return await plugin.app.vault.create(norm, content);
-    }
-    if (typeof plugin.app.vault.adapter?.write === 'function') {
-      await plugin.app.vault.adapter.write(norm, content);
-      return null;
-    }
-    return null;
   }
 
   async function rebuildWikiIndex() {
@@ -198,13 +161,6 @@ function createWikiScaffoldService(plugin) {
     return { folder, dashboardId };
   }
 
-  async function openNoteFile(file) {
-    try {
-      const leaf = plugin.app.workspace.getLeaf?.(true);
-      if (leaf && typeof leaf.openFile === 'function') await leaf.openFile(file);
-    } catch {}
-  }
-
   async function createProject({ department, project, projectKind = 'initiative', status = '进行中', summary = '', progress = '', nextStep = '', usedModules = [] } = {}) {
     const deptClean = re.normalizePath(String(department || '').trim()).replace(/^\/+|\/+$/g, '');
     const projClean = sanitizeSegment(project);
@@ -229,20 +185,11 @@ function createWikiScaffoldService(plugin) {
     });
     const file = await plugin.app.vault.create(overviewPath, content);
     try { await rebuildWikiIndex(); } catch {}
-    await openNoteFile(file);
+    await core.openVaultFile({ app: plugin.app }, file);
     return file;
   }
 
-  function findOverviewFile(projectFolder) {
-    const prefix = `${re.normalizePath(projectFolder).replace(/\/+$/, '')}/`;
-    const mdFiles = plugin.app.vault.getMarkdownFiles?.() || [];
-    for (const f of mdFiles) {
-      if (!f.path.startsWith(prefix)) continue;
-      const fm = plugin.app.metadataCache?.getFileCache?.(f)?.frontmatter;
-      if (fm?.type === 'project_overview') return f;
-    }
-    return plugin.app.vault.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
-  }
+  const findOverviewFile = (projectFolder) => core.findOverviewFile(plugin.app, projectFolder, false, re.normalizePath);
 
   async function createKnowledgeNote({
     department,
@@ -293,7 +240,7 @@ function createWikiScaffoldService(plugin) {
     }
 
     try { await rebuildWikiIndex(); } catch {}
-    await openNoteFile(file);
+    await core.openVaultFile({ app: plugin.app }, file);
     return file;
   }
 
