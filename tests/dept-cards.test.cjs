@@ -189,11 +189,14 @@ test('dept-projects renders active projects, collapses archived, expands sub-not
   archBtn.click();
   assert.match(container.textContent, /旧活动/);
 
-  // Expand sub-notes badge
+  // Expand sub-notes badge & verify scrollable body + aria-expanded
+  assert.ok(container.querySelector('.sd-projects-body'), 'projects grid should sit inside scrollable .sd-projects-body');
   const subBtn = container.querySelector('.sd-subnotes-badge');
   assert.ok(subBtn);
+  assert.equal(subBtn.getAttribute('aria-expanded'), 'false');
   assert.match(subBtn.textContent, /1 篇知识页/);
   subBtn.click();
+  assert.equal(subBtn.getAttribute('aria-expanded'), 'true');
   assert.match(container.textContent, /积分规则/);
   container.querySelector('.sd-subnote-link').click();
   assert.ok(env.openedFiles.includes('社群部门/会员成长/积分规则.md'));

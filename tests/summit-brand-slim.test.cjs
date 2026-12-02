@@ -169,4 +169,8 @@ test('src/styles/summit.css satisfies gemini-frontend-design tokens, focus-visib
   assert.match(css, /\.sd-approval-stale-banner[\s\S]*--text-error/);
   assert.match(css, /\.sd-projects-grid\s*\{[^}]*minmax\(\s*360px\s*,\s*1fr\s*\)/);
   assert.match(css, /\.sd-project-title\s*\{[^}]*white-space:\s*normal/);
+  assert.match(css, /--sd-fs-micro:\s*12px/);
+  assert.match(css, /\.sd-seg-group\s*\{[^}]*flex-shrink:\s*0/);
+  assert.match(css, /\.sd-kind-filter\s*\{[^}]*flex-shrink:\s*0/);
+  assert.match(css, /\.sd-card\s+button\.sd-project-title\s*\{[^}]*background:\s*transparent[^}]*height:\s*auto/s);
 });

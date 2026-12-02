@@ -171,6 +171,13 @@ function ensureSummitFeishuServices(plugin) {
         attr: { type: 'button' }
       });
 
+      const now = new Date();
+      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
+      const startSec = Math.floor(baseDate.getTime() / 1000);
+      const spanDays = st.view === 'today' ? 1 : 7;
+      const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
+      const endSec = Math.floor(endDate.getTime() / 1000);
+
       const nav = header.createDiv({ cls: 'sd-cal-nav' });
       if (st.view === 'today') {
         const prevBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
@@ -179,6 +186,10 @@ function ensureSummitFeishuServices(plugin) {
         prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
         curBtn.addEventListener('click', () => { st.dayOffset = 0; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
         nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        nav.createSpan({
+          cls: 'sd-cal-date-label',
+          text: `${formatDayKey(baseDate)}${st.dayOffset === 0 ? ' 今天' : ''}`
+        });
       }
       const syncLabel = nav.createSpan({ cls: 'sd-sync-time' });
       const refreshBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
@@ -204,13 +215,6 @@ function ensureSummitFeishuServices(plugin) {
       loadingEl.createDiv({ cls: 'sd-skeleton-row' });
       loadingEl.createDiv({ cls: 'sd-skeleton-row' });
       loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
-
-      const now = new Date();
-      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
-      const startSec = Math.floor(baseDate.getTime() / 1000);
-      const spanDays = st.view === 'today' ? 1 : 7;
-      const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
-      const endSec = Math.floor(endDate.getTime() / 1000);
 
       try {
         const events = await services.api.listCalendarInstances(startSec, endSec);
@@ -255,8 +259,12 @@ function ensureSummitFeishuServices(plugin) {
           const info = row.createDiv({ cls: 'sd-cal-info' });
           const top = info.createDiv({ cls: 'sd-cal-meta' });
           top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
+          const metaRight = top.createDiv({ cls: 'sd-cal-meta-right' });
           const rsvp = rsvpMeta(ev.self_attendee_status);
-          top.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          metaRight.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          if (targetUrl) {
+            metaRight.createSpan({ cls: 'sd-cal-link-cue', text: '↗', attr: { 'aria-hidden': 'true' } });
+          }
           const summaryText = ev.summary || '（无主题日程）';
           info.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
 

@@ -105,12 +105,15 @@
     }
 
     const statusCard = body.createDiv({ cls: 'sd-settings-card' });
-    const statusText = store.isAuthorized(creds)
+    const isAuth = store.isAuthorized(creds);
+    const isConf = store.isConfigured(creds);
+    const statusText = isAuth
       ? `已授权：${creds.user?.name || creds.user?.openId || '飞书用户'}`
-      : store.isConfigured(creds)
+      : isConf
         ? '已填写应用凭据，尚未完成用户授权'
         : '尚未配置 App ID / App Secret';
-    statusCard.createDiv({ cls: 'sd-settings-status', text: `当前状态：${statusText}` });
+    const statusTone = isAuth ? 'is-ok' : isConf ? 'is-warn' : 'is-idle';
+    statusCard.createDiv({ cls: `sd-settings-status ${statusTone}`, text: `当前状态：${statusText}` });
     statusCard.createDiv({
       cls: 'sd-settings-path',
       text: `本机凭据路径（0600 权限，不进 Vault/OneDrive）：${store.getPath()}`
@@ -257,14 +260,13 @@
     const convExists = adapter ? await adapter.exists('_wiki/CONVENTIONS.md') : false;
     const claudeExists = adapter ? await adapter.exists('CLAUDE.md') : false;
 
-    statusBox.createDiv({
-      cls: 'sd-wiki-status-row',
-      text: `_wiki/CONVENTIONS.md：${convExists ? '已就绪' : '未初始化'}`
-    });
-    statusBox.createDiv({
-      cls: 'sd-wiki-status-row',
-      text: `CLAUDE.md：${claudeExists ? '已就绪' : '未初始化'}`
-    });
+    const appendWikiStatusRow = (label, ready) => {
+      const row = statusBox.createDiv({ cls: 'sd-wiki-status-row' });
+      row.createSpan({ cls: 'sd-wiki-status-name', text: `${label}：` });
+      row.createSpan({ cls: `sd-status-chip ${ready ? 'is-ok' : 'is-idle'}`, text: ready ? '已就绪' : '未初始化' });
+    };
+    appendWikiStatusRow('_wiki/CONVENTIONS.md', convExists);
+    appendWikiStatusRow('CLAUDE.md', claudeExists);
 
     const scaffold = tab.plugin?.wikiScaffold;
     new re.Setting(body)

@@ -140,8 +140,12 @@
       // Top toolbar
       const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-approval-toolbar' });
       const summaryLeft = toolbar.createDiv({ cls: 'sd-approval-stats' });
-      summaryLeft.createSpan({ cls: 'sd-pill', text: `收件箱：${inboxFiles.length}` });
-      summaryLeft.createSpan({ cls: 'sd-pill is-active', text: `待审批：${proposals.length}` });
+      const inboxStat = summaryLeft.createDiv({ cls: 'sd-stat-item' });
+      inboxStat.createSpan({ cls: 'sd-stat-label', text: '收件箱' });
+      inboxStat.createSpan({ cls: 'sd-stat-value', text: String(inboxFiles.length) });
+      const pendingStat = summaryLeft.createDiv({ cls: `sd-stat-item${proposals.length > 0 ? ' is-highlight' : ''}` });
+      pendingStat.createSpan({ cls: 'sd-stat-label', text: '待审批' });
+      pendingStat.createSpan({ cls: 'sd-stat-value', text: String(proposals.length) });
 
       const topActions = toolbar.createDiv({ cls: 'sd-dept-actions' });
       const copyPromptBtn = topActions.createEl('button', {
@@ -192,7 +196,9 @@
       const rightPane = layout.createDiv({ cls: 'sd-approval-detail' });
 
       // Left: staging queue + inbox files
-      leftPane.createDiv({ cls: 'sd-approval-sec-title', text: '待审批提案' });
+      const qSecHead = leftPane.createDiv({ cls: 'sd-approval-sec-title' });
+      qSecHead.createSpan({ text: '待审批提案' });
+      qSecHead.createSpan({ cls: 'sd-badge-count', text: String(proposals.length) });
       if (!proposals.length) {
         leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 Claudian「处理新信息」。' });
       } else {
@@ -241,7 +247,9 @@
         });
       }
 
-      leftPane.createDiv({ cls: 'sd-approval-sec-title', text: `收件箱素材 (${inboxFiles.length})` });
+      const iSecHead = leftPane.createDiv({ cls: 'sd-approval-sec-title' });
+      iSecHead.createSpan({ text: '收件箱素材' });
+      iSecHead.createSpan({ cls: 'sd-badge-count', text: String(inboxFiles.length) });
       if (!inboxFiles.length) {
         leftPane.createDiv({ cls: 'sd-empty-inline', text: '_收件箱/ 当前为空' });
       } else {
@@ -341,9 +349,15 @@
             attr: { type: 'button' }
           });
         }
-        const modeBtn = actHead.createEl('button', {
-          cls: 'sd-btn-ghost',
-          text: curMode === 'diff' ? '编辑正文' : '查看 Diff',
+        const modeSeg = actHead.createDiv({ cls: 'sd-seg-group sd-mode-seg' });
+        const diffModeBtn = modeSeg.createEl('button', {
+          cls: `sd-seg-btn${curMode === 'diff' ? ' is-active' : ''}`,
+          text: 'Diff',
+          attr: { type: 'button' }
+        });
+        const editModeBtn = modeSeg.createEl('button', {
+          cls: `sd-seg-btn${curMode === 'edit' ? ' is-active' : ''}`,
+          text: '编辑',
           attr: { type: 'button' }
         });
 
@@ -414,12 +428,14 @@
             renderActBody('diff');
           });
         }
-        modeBtn.addEventListener('click', () => {
-          const next = (st.actionViewModes.get(modeKey) || 'diff') === 'diff' ? 'edit' : 'diff';
+        const switchMode = (next) => {
           st.actionViewModes.set(modeKey, next);
-          modeBtn.textContent = next === 'diff' ? '编辑正文' : '查看 Diff';
+          diffModeBtn.classList.toggle('is-active', next === 'diff');
+          editModeBtn.classList.toggle('is-active', next === 'edit');
           renderActBody(next);
-        });
+        };
+        diffModeBtn.addEventListener('click', () => switchMode('diff'));
+        editModeBtn.addEventListener('click', () => switchMode('edit'));
       }
 
       // Sticky Bottom Decision Bar & Collapsible Rewrite Drawer

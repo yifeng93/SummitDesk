@@ -196,6 +196,14 @@
 
       const body = root.createDiv({ cls: 'sd-tasks-body' });
 
+      let activePopoverCleanup = null;
+      function closeActivePopover() {
+        if (typeof activePopoverCleanup === 'function') {
+          activePopoverCleanup();
+          activePopoverCleanup = null;
+        }
+      }
+
       function updateSyncLabel() {
         if (!st.lastSyncAt) { syncLabel.textContent = ''; return; }
         const dt = new Date(st.lastSyncAt);
@@ -248,11 +256,30 @@
           attr: { type: 'button', title: task.dueDay || '设置截止日期' }
         });
 
-        let popover = null;
         dueBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (popover) { popover.remove(); popover = null; return; }
-          popover = itemEl.createDiv({ cls: 'sd-due-popover' });
+          const existing = itemEl.querySelector('.sd-due-popover');
+          if (existing) {
+            closeActivePopover();
+            return;
+          }
+          closeActivePopover();
+          const popover = itemEl.createDiv({ cls: 'sd-due-popover' });
+          const doc = itemEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+          const onDocClick = (ev) => {
+            if (!popover.contains(ev.target) && ev.target !== dueBtn) closeActivePopover();
+          };
+          const onDocKey = (ev) => {
+            if (ev.key === 'Escape') closeActivePopover();
+          };
+          doc?.addEventListener?.('click', onDocClick);
+          doc?.addEventListener?.('keydown', onDocKey);
+          activePopoverCleanup = () => {
+            doc?.removeEventListener?.('click', onDocClick);
+            doc?.removeEventListener?.('keydown', onDocKey);
+            popover.remove();
+          };
+
           const now = new Date();
           const presets = [
             { label: '今天', day: tasksCore.toLocalDayStr(now) },
@@ -261,8 +288,7 @@
             { label: '清除', day: null }
           ];
           const applyDue = async (dayStr) => {
-            popover?.remove();
-            popover = null;
+            closeActivePopover();
             const duePayload = tasksCore.formatDuePayload(dayStr, true);
             try {
               await services.api.updateTask(task.guid, { due: duePayload }, ['due']);
@@ -302,6 +328,7 @@
       }
 
       function repaintBody() {
+        closeActivePopover();
         body.empty();
         const filtered = tasksCore.filterTasks(st.tasks, {
           focus: st.focus,
@@ -317,7 +344,7 @@
             ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections, opts)
             : tasksCore.groupByKanbanUrgency(filtered, now, opts);
           for (const col of columns) {
-            const colEl = board.createDiv({ cls: 'sd-kanban-col', attr: { 'data-col-id': col.id } });
+            const colEl = board.createDiv({ cls: `sd-kanban-col is-${col.id}`, attr: { 'data-col-id': col.id } });
             const colHead = colEl.createDiv({ cls: 'sd-kanban-col-head' });
             colHead.createSpan({ cls: 'sd-kanban-col-title', text: col.title });
             colHead.createSpan({
@@ -354,7 +381,7 @@
           for (const g of groups) {
             if (!g.items.length) continue;
             hasAny = true;
-            const sec = agenda.createDiv({ cls: 'sd-agenda-group' });
+            const sec = agenda.createDiv({ cls: `sd-agenda-group is-${g.id}` });
             const gHead = sec.createDiv({ cls: 'sd-agenda-group-head' });
             gHead.createSpan({ text: g.id === 'done' && g.totalCount > g.items.length ? `${g.title}（最近 ${g.items.length}）` : g.title });
             gHead.createSpan({ cls: 'sd-badge-count', text: formatBucketCount(g) });

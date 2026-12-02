@@ -227,26 +227,36 @@
         return true;
       });
 
+      const projectsBody = root.createDiv({ cls: 'sd-projects-body' });
+
       if (!visible.length) {
-        root.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」下暂无符合条件的项目（需含 type: project_overview）。` });
+        projectsBody.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」下暂无符合条件的项目（需含 type: project_overview）。` });
         return;
       }
 
-      const listContainer = root.createDiv({
+      const listContainer = projectsBody.createDiv({
         cls: st.viewMode === 'cards' ? 'sd-projects-grid' : 'sd-projects-list'
       });
+
+      const appendFieldRow = (parent, label, value) => {
+        const row = parent.createDiv({ cls: 'sd-project-field', attr: { title: `${label}：${value}` } });
+        row.createSpan({ cls: 'sd-field-label', text: `${label}：` });
+        row.createSpan({ cls: 'sd-field-val', text: value });
+      };
 
       for (const proj of visible) {
         const rawFile = proj.file?.fileRef || proj.file;
         const item = listContainer.createDiv({ cls: 'sd-project-card' });
         const head = item.createDiv({ cls: 'sd-project-head' });
 
-        const titleText = `${proj.pinned ? '📌 ' : ''}${proj.project}`;
         const titleBtn = head.createEl('button', {
           cls: 'sd-project-title',
-          text: titleText,
           attr: { type: 'button', title: proj.project }
         });
+        if (proj.pinned) {
+          titleBtn.createSpan({ cls: 'sd-pin-badge', text: '置顶', attr: { 'aria-label': '置顶项目' } });
+        }
+        titleBtn.createSpan({ cls: 'sd-project-title-text', text: proj.project });
         titleBtn.addEventListener('click', () => core.openVaultFile(ctx, rawFile));
 
         const headRight = head.createDiv({ cls: 'sd-project-head-right' });
@@ -257,7 +267,7 @@
         const editBtn = headRight.createEl('button', {
           cls: 'sd-icon-btn sd-project-quick-edit',
           text: '✎',
-          attr: { type: 'button', title: '快速更新项目' }
+          attr: { type: 'button', title: '快速更新项目', 'aria-label': `快速更新项目：${proj.project}` }
         });
         editBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -269,15 +279,19 @@
         });
 
         if (proj.summary) item.createDiv({ cls: 'sd-project-summary', text: proj.summary, attr: { title: proj.summary } });
-        if (proj.progress) item.createDiv({ cls: 'sd-project-field', text: `进展：${proj.progress}`, attr: { title: `进展：${proj.progress}` } });
-        if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}`, attr: { title: `下一步：${proj.nextStep}` } });
+        if (proj.progress) appendFieldRow(item, '进展', proj.progress);
+        if (proj.nextStep) appendFieldRow(item, '下一步', proj.nextStep);
 
+        const isExpanded = st.expandedProjects.has(proj.overviewPath);
         const foot = item.createDiv({ cls: 'sd-project-foot' });
         const footLeft = foot.createDiv({ cls: 'sd-project-foot-left' });
         const subBadge = footLeft.createEl('button', {
-          cls: 'sd-subnotes-badge',
-          text: `${proj.subNoteCount} 篇知识页${proj.attachmentCount ? ` · ${proj.attachmentCount} 个附件` : ''}`,
-          attr: { type: 'button' }
+          cls: `sd-subnotes-badge${isExpanded ? ' is-expanded' : ''}`,
+          attr: { type: 'button', 'aria-expanded': isExpanded ? 'true' : 'false' }
+        });
+        subBadge.createSpan({ cls: 'sd-subnotes-chevron', text: '▸', attr: { 'aria-hidden': 'true' } });
+        subBadge.createSpan({
+          text: `${proj.subNoteCount} 篇知识页${proj.attachmentCount ? ` · ${proj.attachmentCount} 个附件` : ''}`
         });
         if (proj.unlinkedAttachments && proj.unlinkedAttachments.length > 0) {
           const syncBtn = footLeft.createEl('button', {
@@ -309,12 +323,12 @@
         if (proj.updated) foot.createSpan({ cls: 'sd-project-updated', text: `更新 ${proj.updated}` });
 
         const drawer = item.createDiv({ cls: 'sd-subnotes-drawer' });
-        drawer.hidden = !st.expandedProjects.has(proj.overviewPath);
+        drawer.hidden = !isExpanded;
 
         const renderDrawer = () => {
           drawer.empty();
           if (drawer.hidden) return;
-          const appendDrawerRow = ({ cls, text, targetFile, inactive = false, badge, warnBadge }) => {
+          const appendDrawerRow = ({ cls, text, targetFile, inactive = false, badge, badgeCls = '', warnBadge }) => {
             const row = drawer.createDiv({ cls, attr: { role: 'button', tabindex: '0', title: text } });
             const linkBtn = row.createEl('button', {
               cls: `sd-subnote-link${inactive ? ' sd-note-inactive' : ''}`,
@@ -324,7 +338,7 @@
             const open = () => core.openVaultFile(ctx, targetFile);
             linkBtn.addEventListener('click', open);
             core.bindClickableRow(row, open);
-            row.createSpan({ cls: 'sd-type-badge', text: badge });
+            row.createSpan({ cls: `sd-type-badge${badgeCls ? ` ${badgeCls}` : ''}`, text: badge });
             if (warnBadge) row.createSpan({ cls: 'sd-validity-badge', text: warnBadge });
           };
           if (!proj.subNotes.length && !proj.attachments?.length) {
@@ -337,6 +351,7 @@
                 targetFile: sub.file?.fileRef || sub.file,
                 inactive: sub.validity !== 'current',
                 badge: sub.type,
+                badgeCls: sub.type ? `sd-type-${sub.type}` : '',
                 warnBadge: sub.validity === 'superseded' ? '已替代' : sub.validity !== 'current' ? '已失效' : ''
               });
             }
@@ -346,6 +361,7 @@
                 text: att.name,
                 targetFile: att.file?.fileRef || att.file,
                 badge: att.ext.toUpperCase(),
+                badgeCls: 'sd-type-att',
                 warnBadge: proj.unlinkedAttachments?.some(u => u.path === att.path) ? '未挂链' : ''
               });
             }
@@ -364,7 +380,10 @@
         subBadge.addEventListener('click', () => {
           if (st.expandedProjects.has(proj.overviewPath)) st.expandedProjects.delete(proj.overviewPath);
           else st.expandedProjects.add(proj.overviewPath);
-          drawer.hidden = !st.expandedProjects.has(proj.overviewPath);
+          const nowExpanded = st.expandedProjects.has(proj.overviewPath);
+          drawer.hidden = !nowExpanded;
+          subBadge.classList.toggle('is-expanded', nowExpanded);
+          subBadge.setAttribute('aria-expanded', nowExpanded ? 'true' : 'false');
           renderDrawer();
         });
       }

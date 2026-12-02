@@ -284,6 +284,18 @@ test('feishu-tasks renders Kanban/Agenda, quick-create with client_token, and UN
   await new Promise(r => setTimeout(r, 15));
   assert.equal(createCalls, 1);
 
+  // Due-date popover closes on Escape and outside click
+  const dueBtn = container.querySelector('.sd-due-badge');
+  assert.ok(dueBtn);
+  dueBtn.click();
+  assert.ok(container.querySelector('.sd-due-popover'), 'due popover should open on click');
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(container.querySelector('.sd-due-popover'), null, 'due popover should close on Escape');
+  dueBtn.click();
+  assert.ok(container.querySelector('.sd-due-popover'));
+  document.body.click();
+  assert.equal(container.querySelector('.sd-due-popover'), null, 'due popover should close on outside click');
+
   // Quick-create UNCERTAIN_WRITE: displays notice and performs ZERO retries
   shouldTimeoutCreate = true;
   addBtn.click();

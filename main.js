@@ -3652,6 +3652,13 @@ function ensureSummitFeishuServices(plugin) {
         attr: { type: 'button' }
       });
 
+      const now = new Date();
+      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
+      const startSec = Math.floor(baseDate.getTime() / 1000);
+      const spanDays = st.view === 'today' ? 1 : 7;
+      const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
+      const endSec = Math.floor(endDate.getTime() / 1000);
+
       const nav = header.createDiv({ cls: 'sd-cal-nav' });
       if (st.view === 'today') {
         const prevBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
@@ -3660,6 +3667,10 @@ function ensureSummitFeishuServices(plugin) {
         prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
         curBtn.addEventListener('click', () => { st.dayOffset = 0; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
         nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        nav.createSpan({
+          cls: 'sd-cal-date-label',
+          text: `${formatDayKey(baseDate)}${st.dayOffset === 0 ? ' 今天' : ''}`
+        });
       }
       const syncLabel = nav.createSpan({ cls: 'sd-sync-time' });
       const refreshBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
@@ -3685,13 +3696,6 @@ function ensureSummitFeishuServices(plugin) {
       loadingEl.createDiv({ cls: 'sd-skeleton-row' });
       loadingEl.createDiv({ cls: 'sd-skeleton-row' });
       loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
-
-      const now = new Date();
-      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
-      const startSec = Math.floor(baseDate.getTime() / 1000);
-      const spanDays = st.view === 'today' ? 1 : 7;
-      const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
-      const endSec = Math.floor(endDate.getTime() / 1000);
 
       try {
         const events = await services.api.listCalendarInstances(startSec, endSec);
@@ -3736,8 +3740,12 @@ function ensureSummitFeishuServices(plugin) {
           const info = row.createDiv({ cls: 'sd-cal-info' });
           const top = info.createDiv({ cls: 'sd-cal-meta' });
           top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
+          const metaRight = top.createDiv({ cls: 'sd-cal-meta-right' });
           const rsvp = rsvpMeta(ev.self_attendee_status);
-          top.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          metaRight.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          if (targetUrl) {
+            metaRight.createSpan({ cls: 'sd-cal-link-cue', text: '↗', attr: { 'aria-hidden': 'true' } });
+          }
           const summaryText = ev.summary || '（无主题日程）';
           info.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
 
@@ -4006,6 +4014,14 @@ function ensureSummitFeishuServices(plugin) {
 
       const body = root.createDiv({ cls: 'sd-tasks-body' });
 
+      let activePopoverCleanup = null;
+      function closeActivePopover() {
+        if (typeof activePopoverCleanup === 'function') {
+          activePopoverCleanup();
+          activePopoverCleanup = null;
+        }
+      }
+
       function updateSyncLabel() {
         if (!st.lastSyncAt) { syncLabel.textContent = ''; return; }
         const dt = new Date(st.lastSyncAt);
@@ -4058,11 +4074,30 @@ function ensureSummitFeishuServices(plugin) {
           attr: { type: 'button', title: task.dueDay || '设置截止日期' }
         });
 
-        let popover = null;
         dueBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (popover) { popover.remove(); popover = null; return; }
-          popover = itemEl.createDiv({ cls: 'sd-due-popover' });
+          const existing = itemEl.querySelector('.sd-due-popover');
+          if (existing) {
+            closeActivePopover();
+            return;
+          }
+          closeActivePopover();
+          const popover = itemEl.createDiv({ cls: 'sd-due-popover' });
+          const doc = itemEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+          const onDocClick = (ev) => {
+            if (!popover.contains(ev.target) && ev.target !== dueBtn) closeActivePopover();
+          };
+          const onDocKey = (ev) => {
+            if (ev.key === 'Escape') closeActivePopover();
+          };
+          doc?.addEventListener?.('click', onDocClick);
+          doc?.addEventListener?.('keydown', onDocKey);
+          activePopoverCleanup = () => {
+            doc?.removeEventListener?.('click', onDocClick);
+            doc?.removeEventListener?.('keydown', onDocKey);
+            popover.remove();
+          };
+
           const now = new Date();
           const presets = [
             { label: '今天', day: tasksCore.toLocalDayStr(now) },
@@ -4071,8 +4106,7 @@ function ensureSummitFeishuServices(plugin) {
             { label: '清除', day: null }
           ];
           const applyDue = async (dayStr) => {
-            popover?.remove();
-            popover = null;
+            closeActivePopover();
             const duePayload = tasksCore.formatDuePayload(dayStr, true);
             try {
               await services.api.updateTask(task.guid, { due: duePayload }, ['due']);
@@ -4112,6 +4146,7 @@ function ensureSummitFeishuServices(plugin) {
       }
 
       function repaintBody() {
+        closeActivePopover();
         body.empty();
         const filtered = tasksCore.filterTasks(st.tasks, {
           focus: st.focus,
@@ -4127,7 +4162,7 @@ function ensureSummitFeishuServices(plugin) {
             ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections, opts)
             : tasksCore.groupByKanbanUrgency(filtered, now, opts);
           for (const col of columns) {
-            const colEl = board.createDiv({ cls: 'sd-kanban-col', attr: { 'data-col-id': col.id } });
+            const colEl = board.createDiv({ cls: `sd-kanban-col is-${col.id}`, attr: { 'data-col-id': col.id } });
             const colHead = colEl.createDiv({ cls: 'sd-kanban-col-head' });
             colHead.createSpan({ cls: 'sd-kanban-col-title', text: col.title });
             colHead.createSpan({
@@ -4164,7 +4199,7 @@ function ensureSummitFeishuServices(plugin) {
           for (const g of groups) {
             if (!g.items.length) continue;
             hasAny = true;
-            const sec = agenda.createDiv({ cls: 'sd-agenda-group' });
+            const sec = agenda.createDiv({ cls: `sd-agenda-group is-${g.id}` });
             const gHead = sec.createDiv({ cls: 'sd-agenda-group-head' });
             gHead.createSpan({ text: g.id === 'done' && g.totalCount > g.items.length ? `${g.title}（最近 ${g.items.length}）` : g.title });
             gHead.createSpan({ cls: 'sd-badge-count', text: formatBucketCount(g) });
@@ -5865,26 +5900,36 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         return true;
       });
 
+      const projectsBody = root.createDiv({ cls: 'sd-projects-body' });
+
       if (!visible.length) {
-        root.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」下暂无符合条件的项目（需含 type: project_overview）。` });
+        projectsBody.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」下暂无符合条件的项目（需含 type: project_overview）。` });
         return;
       }
 
-      const listContainer = root.createDiv({
+      const listContainer = projectsBody.createDiv({
         cls: st.viewMode === 'cards' ? 'sd-projects-grid' : 'sd-projects-list'
       });
+
+      const appendFieldRow = (parent, label, value) => {
+        const row = parent.createDiv({ cls: 'sd-project-field', attr: { title: `${label}：${value}` } });
+        row.createSpan({ cls: 'sd-field-label', text: `${label}：` });
+        row.createSpan({ cls: 'sd-field-val', text: value });
+      };
 
       for (const proj of visible) {
         const rawFile = proj.file?.fileRef || proj.file;
         const item = listContainer.createDiv({ cls: 'sd-project-card' });
         const head = item.createDiv({ cls: 'sd-project-head' });
 
-        const titleText = `${proj.pinned ? '📌 ' : ''}${proj.project}`;
         const titleBtn = head.createEl('button', {
           cls: 'sd-project-title',
-          text: titleText,
           attr: { type: 'button', title: proj.project }
         });
+        if (proj.pinned) {
+          titleBtn.createSpan({ cls: 'sd-pin-badge', text: '置顶', attr: { 'aria-label': '置顶项目' } });
+        }
+        titleBtn.createSpan({ cls: 'sd-project-title-text', text: proj.project });
         titleBtn.addEventListener('click', () => core.openVaultFile(ctx, rawFile));
 
         const headRight = head.createDiv({ cls: 'sd-project-head-right' });
@@ -5895,7 +5940,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         const editBtn = headRight.createEl('button', {
           cls: 'sd-icon-btn sd-project-quick-edit',
           text: '✎',
-          attr: { type: 'button', title: '快速更新项目' }
+          attr: { type: 'button', title: '快速更新项目', 'aria-label': `快速更新项目：${proj.project}` }
         });
         editBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -5907,15 +5952,19 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         });
 
         if (proj.summary) item.createDiv({ cls: 'sd-project-summary', text: proj.summary, attr: { title: proj.summary } });
-        if (proj.progress) item.createDiv({ cls: 'sd-project-field', text: `进展：${proj.progress}`, attr: { title: `进展：${proj.progress}` } });
-        if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}`, attr: { title: `下一步：${proj.nextStep}` } });
+        if (proj.progress) appendFieldRow(item, '进展', proj.progress);
+        if (proj.nextStep) appendFieldRow(item, '下一步', proj.nextStep);
 
+        const isExpanded = st.expandedProjects.has(proj.overviewPath);
         const foot = item.createDiv({ cls: 'sd-project-foot' });
         const footLeft = foot.createDiv({ cls: 'sd-project-foot-left' });
         const subBadge = footLeft.createEl('button', {
-          cls: 'sd-subnotes-badge',
-          text: `${proj.subNoteCount} 篇知识页${proj.attachmentCount ? ` · ${proj.attachmentCount} 个附件` : ''}`,
-          attr: { type: 'button' }
+          cls: `sd-subnotes-badge${isExpanded ? ' is-expanded' : ''}`,
+          attr: { type: 'button', 'aria-expanded': isExpanded ? 'true' : 'false' }
+        });
+        subBadge.createSpan({ cls: 'sd-subnotes-chevron', text: '▸', attr: { 'aria-hidden': 'true' } });
+        subBadge.createSpan({
+          text: `${proj.subNoteCount} 篇知识页${proj.attachmentCount ? ` · ${proj.attachmentCount} 个附件` : ''}`
         });
         if (proj.unlinkedAttachments && proj.unlinkedAttachments.length > 0) {
           const syncBtn = footLeft.createEl('button', {
@@ -5947,12 +5996,12 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         if (proj.updated) foot.createSpan({ cls: 'sd-project-updated', text: `更新 ${proj.updated}` });
 
         const drawer = item.createDiv({ cls: 'sd-subnotes-drawer' });
-        drawer.hidden = !st.expandedProjects.has(proj.overviewPath);
+        drawer.hidden = !isExpanded;
 
         const renderDrawer = () => {
           drawer.empty();
           if (drawer.hidden) return;
-          const appendDrawerRow = ({ cls, text, targetFile, inactive = false, badge, warnBadge }) => {
+          const appendDrawerRow = ({ cls, text, targetFile, inactive = false, badge, badgeCls = '', warnBadge }) => {
             const row = drawer.createDiv({ cls, attr: { role: 'button', tabindex: '0', title: text } });
             const linkBtn = row.createEl('button', {
               cls: `sd-subnote-link${inactive ? ' sd-note-inactive' : ''}`,
@@ -5962,7 +6011,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             const open = () => core.openVaultFile(ctx, targetFile);
             linkBtn.addEventListener('click', open);
             core.bindClickableRow(row, open);
-            row.createSpan({ cls: 'sd-type-badge', text: badge });
+            row.createSpan({ cls: `sd-type-badge${badgeCls ? ` ${badgeCls}` : ''}`, text: badge });
             if (warnBadge) row.createSpan({ cls: 'sd-validity-badge', text: warnBadge });
           };
           if (!proj.subNotes.length && !proj.attachments?.length) {
@@ -5975,6 +6024,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
                 targetFile: sub.file?.fileRef || sub.file,
                 inactive: sub.validity !== 'current',
                 badge: sub.type,
+                badgeCls: sub.type ? `sd-type-${sub.type}` : '',
                 warnBadge: sub.validity === 'superseded' ? '已替代' : sub.validity !== 'current' ? '已失效' : ''
               });
             }
@@ -5984,6 +6034,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
                 text: att.name,
                 targetFile: att.file?.fileRef || att.file,
                 badge: att.ext.toUpperCase(),
+                badgeCls: 'sd-type-att',
                 warnBadge: proj.unlinkedAttachments?.some(u => u.path === att.path) ? '未挂链' : ''
               });
             }
@@ -6002,7 +6053,10 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         subBadge.addEventListener('click', () => {
           if (st.expandedProjects.has(proj.overviewPath)) st.expandedProjects.delete(proj.overviewPath);
           else st.expandedProjects.add(proj.overviewPath);
-          drawer.hidden = !st.expandedProjects.has(proj.overviewPath);
+          const nowExpanded = st.expandedProjects.has(proj.overviewPath);
+          drawer.hidden = !nowExpanded;
+          subBadge.classList.toggle('is-expanded', nowExpanded);
+          subBadge.setAttribute('aria-expanded', nowExpanded ? 'true' : 'false');
           renderDrawer();
         });
       }
@@ -6164,7 +6218,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
         const badges = row.createDiv({ cls: 'sd-recent-badges' });
         if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project, attr: { title: note.project } });
-        badges.createSpan({ cls: 'sd-type-badge', text: note.type });
+        badges.createSpan({ cls: `sd-type-badge${note.type ? ` sd-type-${note.type}` : ''}`, text: note.type });
         if (inactive) {
           badges.createSpan({
             cls: 'sd-validity-badge',
@@ -6629,8 +6683,12 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       // Top toolbar
       const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-approval-toolbar' });
       const summaryLeft = toolbar.createDiv({ cls: 'sd-approval-stats' });
-      summaryLeft.createSpan({ cls: 'sd-pill', text: `收件箱：${inboxFiles.length}` });
-      summaryLeft.createSpan({ cls: 'sd-pill is-active', text: `待审批：${proposals.length}` });
+      const inboxStat = summaryLeft.createDiv({ cls: 'sd-stat-item' });
+      inboxStat.createSpan({ cls: 'sd-stat-label', text: '收件箱' });
+      inboxStat.createSpan({ cls: 'sd-stat-value', text: String(inboxFiles.length) });
+      const pendingStat = summaryLeft.createDiv({ cls: `sd-stat-item${proposals.length > 0 ? ' is-highlight' : ''}` });
+      pendingStat.createSpan({ cls: 'sd-stat-label', text: '待审批' });
+      pendingStat.createSpan({ cls: 'sd-stat-value', text: String(proposals.length) });
 
       const topActions = toolbar.createDiv({ cls: 'sd-dept-actions' });
       const copyPromptBtn = topActions.createEl('button', {
@@ -6681,7 +6739,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       const rightPane = layout.createDiv({ cls: 'sd-approval-detail' });
 
       // Left: staging queue + inbox files
-      leftPane.createDiv({ cls: 'sd-approval-sec-title', text: '待审批提案' });
+      const qSecHead = leftPane.createDiv({ cls: 'sd-approval-sec-title' });
+      qSecHead.createSpan({ text: '待审批提案' });
+      qSecHead.createSpan({ cls: 'sd-badge-count', text: String(proposals.length) });
       if (!proposals.length) {
         leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 Claudian「处理新信息」。' });
       } else {
@@ -6730,7 +6790,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         });
       }
 
-      leftPane.createDiv({ cls: 'sd-approval-sec-title', text: `收件箱素材 (${inboxFiles.length})` });
+      const iSecHead = leftPane.createDiv({ cls: 'sd-approval-sec-title' });
+      iSecHead.createSpan({ text: '收件箱素材' });
+      iSecHead.createSpan({ cls: 'sd-badge-count', text: String(inboxFiles.length) });
       if (!inboxFiles.length) {
         leftPane.createDiv({ cls: 'sd-empty-inline', text: '_收件箱/ 当前为空' });
       } else {
@@ -6830,9 +6892,15 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             attr: { type: 'button' }
           });
         }
-        const modeBtn = actHead.createEl('button', {
-          cls: 'sd-btn-ghost',
-          text: curMode === 'diff' ? '编辑正文' : '查看 Diff',
+        const modeSeg = actHead.createDiv({ cls: 'sd-seg-group sd-mode-seg' });
+        const diffModeBtn = modeSeg.createEl('button', {
+          cls: `sd-seg-btn${curMode === 'diff' ? ' is-active' : ''}`,
+          text: 'Diff',
+          attr: { type: 'button' }
+        });
+        const editModeBtn = modeSeg.createEl('button', {
+          cls: `sd-seg-btn${curMode === 'edit' ? ' is-active' : ''}`,
+          text: '编辑',
           attr: { type: 'button' }
         });
 
@@ -6903,12 +6971,14 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             renderActBody('diff');
           });
         }
-        modeBtn.addEventListener('click', () => {
-          const next = (st.actionViewModes.get(modeKey) || 'diff') === 'diff' ? 'edit' : 'diff';
+        const switchMode = (next) => {
           st.actionViewModes.set(modeKey, next);
-          modeBtn.textContent = next === 'diff' ? '编辑正文' : '查看 Diff';
+          diffModeBtn.classList.toggle('is-active', next === 'diff');
+          editModeBtn.classList.toggle('is-active', next === 'edit');
           renderActBody(next);
-        });
+        };
+        diffModeBtn.addEventListener('click', () => switchMode('diff'));
+        editModeBtn.addEventListener('click', () => switchMode('edit'));
       }
 
       // Sticky Bottom Decision Bar & Collapsible Rewrite Drawer
@@ -7219,12 +7289,15 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     }
 
     const statusCard = body.createDiv({ cls: 'sd-settings-card' });
-    const statusText = store.isAuthorized(creds)
+    const isAuth = store.isAuthorized(creds);
+    const isConf = store.isConfigured(creds);
+    const statusText = isAuth
       ? `已授权：${creds.user?.name || creds.user?.openId || '飞书用户'}`
-      : store.isConfigured(creds)
+      : isConf
         ? '已填写应用凭据，尚未完成用户授权'
         : '尚未配置 App ID / App Secret';
-    statusCard.createDiv({ cls: 'sd-settings-status', text: `当前状态：${statusText}` });
+    const statusTone = isAuth ? 'is-ok' : isConf ? 'is-warn' : 'is-idle';
+    statusCard.createDiv({ cls: `sd-settings-status ${statusTone}`, text: `当前状态：${statusText}` });
     statusCard.createDiv({
       cls: 'sd-settings-path',
       text: `本机凭据路径（0600 权限，不进 Vault/OneDrive）：${store.getPath()}`
@@ -7371,14 +7444,13 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     const convExists = adapter ? await adapter.exists('_wiki/CONVENTIONS.md') : false;
     const claudeExists = adapter ? await adapter.exists('CLAUDE.md') : false;
 
-    statusBox.createDiv({
-      cls: 'sd-wiki-status-row',
-      text: `_wiki/CONVENTIONS.md：${convExists ? '已就绪' : '未初始化'}`
-    });
-    statusBox.createDiv({
-      cls: 'sd-wiki-status-row',
-      text: `CLAUDE.md：${claudeExists ? '已就绪' : '未初始化'}`
-    });
+    const appendWikiStatusRow = (label, ready) => {
+      const row = statusBox.createDiv({ cls: 'sd-wiki-status-row' });
+      row.createSpan({ cls: 'sd-wiki-status-name', text: `${label}：` });
+      row.createSpan({ cls: `sd-status-chip ${ready ? 'is-ok' : 'is-idle'}`, text: ready ? '已就绪' : '未初始化' });
+    };
+    appendWikiStatusRow('_wiki/CONVENTIONS.md', convExists);
+    appendWikiStatusRow('CLAUDE.md', claudeExists);
 
     const scaffold = tab.plugin?.wikiScaffold;
     new re.Setting(body)

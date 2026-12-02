@@ -109,7 +109,7 @@
 
         const badges = row.createDiv({ cls: 'sd-recent-badges' });
         if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project, attr: { title: note.project } });
-        badges.createSpan({ cls: 'sd-type-badge', text: note.type });
+        badges.createSpan({ cls: `sd-type-badge${note.type ? ` sd-type-${note.type}` : ''}`, text: note.type });
         if (inactive) {
           badges.createSpan({
             cls: 'sd-validity-badge',
