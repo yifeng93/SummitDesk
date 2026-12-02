@@ -16,7 +16,8 @@ const runtimeModules = [
   'src/workbench-polish.js',
   'src/dashboard-shortcuts.js',
   'src/tooltip-policy.js',
-  'src/summit-brand-and-slim.js'
+  'src/summit-brand-and-slim.js',
+  'src/feishu-credentials.js'
 ];
 
 const runtime = runtimeModules
