@@ -1,0 +1,365 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
+
+const root = path.resolve(__dirname, '..');
+
+function makeDomEnv() {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://vault.invalid/' });
+  const { window } = dom;
+  const { document, Element } = window;
+  Object.assign(Element.prototype, {
+    createEl(tag, opts = {}) {
+      const el = document.createElement(tag);
+      if (typeof opts === 'string') opts = { cls: opts };
+      if (opts.cls) el.className = opts.cls;
+      if (opts.text != null) el.textContent = opts.text;
+      for (const [k, v] of Object.entries(opts.attr || {})) el.setAttribute(k, v);
+      for (const k of ['type', 'value', 'placeholder', 'href']) if (opts[k] != null) el[k] = opts[k];
+      this.append(el);
+      return el;
+    },
+    createDiv(opts) { return this.createEl('div', opts); },
+    createSpan(opts) { return this.createEl('span', opts); },
+    empty() { this.replaceChildren(); },
+    addClass(...names) { this.classList.add(...names); },
+    toggleClass(name, on) { this.classList.toggle(name, on); }
+  });
+  return { dom, window, document };
+}
+
+function loadCardModule(relPath, extraSandbox = {}) {
+  const { dom, window, document } = makeDomEnv();
+  const registered = new Map();
+  const notices = [];
+  const openedUrls = [];
+
+  class Setting {
+    constructor(parent) {
+      this.settingEl = parent.createDiv('setting-item');
+      this.nameEl = this.settingEl.createDiv('setting-item-name');
+      this.descEl = this.settingEl.createDiv('setting-item-description');
+    }
+    setName(s) { this.nameEl.textContent = s; return this; }
+    setDesc(s) { this.descEl.textContent = s; return this; }
+    addDropdown(fn) {
+      const sel = this.settingEl.createEl('select');
+      fn({
+        selectEl: sel,
+        addOption(v, l) { const o = sel.createEl('option', { text: l }); o.value = v; return this; },
+        setValue(v) { sel.value = v; return this; },
+        onChange(cb) { sel.addEventListener('change', () => cb(sel.value)); return this; }
+      });
+      return this;
+    }
+    addText(fn) {
+      const inp = this.settingEl.createEl('input', { type: 'text' });
+      fn({
+        inputEl: inp,
+        setValue(v) { inp.value = v; return this; },
+        setPlaceholder(p) { inp.placeholder = p; return this; },
+        onChange(cb) { inp.addEventListener('input', () => cb(inp.value)); return this; }
+      });
+      return this;
+    }
+  }
+
+  class Notice {
+    constructor(msg) { notices.push(msg); }
+  }
+
+  const re = {
+    Setting,
+    Notice,
+    setIcon(el, name) { el.setAttribute('data-icon', name); }
+  };
+
+  class bs {
+    async onload() {}
+    register() {}
+  }
+
+  const sandbox = {
+    window,
+    document,
+    globalThis: null,
+    re,
+    bs,
+    require: (id) => id === 'obsidian' ? re : require(id),
+    summitRegisterCard(def, meta) { registered.set(def.kind, { def, meta }); return def; },
+    openExternalUrl(url) { openedUrls.push(url); },
+    createFeishuTasksCore: require('../src/feishu-tasks-core.js').createFeishuTasksCore,
+    FeishuUncertainWriteError: require('../src/feishu-api.js').FeishuUncertainWriteError,
+    FeishuApiError: require('../src/feishu-api.js').FeishuApiError,
+    console,
+    setTimeout,
+    clearTimeout,
+    URL,
+    Date,
+    ...extraSandbox
+  };
+  sandbox.globalThis = sandbox;
+  window.open = (url) => { openedUrls.push(url); return null; };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, relPath), 'utf8'), sandbox);
+  return { dom, window, document, registered, notices, openedUrls, sandbox, bs };
+}
+
+test('feishu-calendar renders auth CTA when unauthorized and renders events with RSVP + direct click', async () => {
+  const { document, window, registered, openedUrls } = loadCardModule('src/feishu-calendar-card.js');
+  const { def } = registered.get('feishu-calendar');
+  assert.ok(def);
+
+  const container = document.body.createDiv();
+  let authorized = false;
+  const ctx = {
+    app: { setting: { open() {}, openTabById() {} }, loadLocalStorage: () => null, saveLocalStorage() {} },
+    plugin: {
+      manifest: { id: 'summit-desk' },
+      feishuServices: {
+        store: { isAuthorized: () => authorized, load: () => ({ user: { name: '张三', openId: 'ou_1' } }) },
+        auth: { startOAuthFlow: async () => {} },
+        api: {
+          listCalendarInstances: async () => ([
+            {
+              event_id: 'ev-1',
+              summary: '产品周会',
+              start_time: { timestamp: String(Math.floor(new Date(2026, 11, 2, 10, 0).getTime() / 1000)) },
+              end_time: { timestamp: String(Math.floor(new Date(2026, 11, 2, 11, 0).getTime() / 1000)) },
+              self_attendee_status: 'accept',
+              vchat: { meeting_url: 'https://vc.feishu.cn/j/12345' },
+              app_link: 'https://applink.feishu.cn/event/1'
+            },
+            {
+              event_id: 'ev-2',
+              summary: '已拒绝同步会',
+              start_time: { date: '2026-12-02' },
+              end_time: { date: '2026-12-02' },
+              self_attendee_status: 'decline',
+              app_link: 'https://applink.feishu.cn/event/2'
+            }
+          ])
+        },
+        refreshState: { lastFeishuSyncAt: 0 }
+      }
+    }
+  };
+
+  // Unauth CTA
+  await def.render(ctx, { kind: 'feishu-calendar', feishuCalendar: { view: 'today' } }, container, { registerDomEvent() {} });
+  assert.match(container.textContent, /未连接飞书|授权/);
+
+  // Authorized render
+  authorized = true;
+  container.empty();
+  await def.render(ctx, { kind: 'feishu-calendar', feishuCalendar: { view: 'today' } }, container, { registerDomEvent() {} });
+  assert.match(container.textContent, /产品周会/);
+  assert.match(container.textContent, /已接受/);
+  assert.match(container.textContent, /已拒绝/);
+  const declinedRow = container.querySelector('.sd-cal-declined');
+  assert.ok(declinedRow, 'declined event should have .sd-cal-declined');
+
+  // Click opens meeting_url directly without modal
+  const meetingEvent = [...container.querySelectorAll('.sd-cal-event')].find(el => el.textContent.includes('产品周会'));
+  assert.ok(meetingEvent);
+  meetingEvent.click();
+  assert.deepEqual(openedUrls, ['https://vc.feishu.cn/j/12345']);
+
+  // renderEditor(containerEl, editorModal) argument order check
+  const editorEl = document.body.createDiv();
+  let savedCount = 0;
+  const card = { kind: 'feishu-calendar', feishuCalendar: { view: 'today' } };
+  def.renderEditor(editorEl, { card, opts: { save: () => { savedCount++; } } });
+  const sel = editorEl.querySelector('select');
+  assert.ok(sel);
+  sel.value = 'week';
+  sel.dispatchEvent(new window.Event('change'));
+  assert.equal(card.feishuCalendar.view, 'week');
+  assert.equal(savedCount, 1);
+});
+
+test('feishu-tasks renders Kanban/Agenda, quick-create with client_token, and UNCERTAIN_WRITE notice without retry', async () => {
+  const { FeishuUncertainWriteError } = require('../src/feishu-api.js');
+  const { document, window, registered, notices } = loadCardModule('src/feishu-tasks-card.js');
+  const { def } = registered.get('feishu-tasks');
+  assert.ok(def);
+
+  let createCalls = 0;
+  const updateCalls = [];
+  let shouldTimeoutCreate = false;
+
+  const ctx = {
+    app: { setting: { open() {}, openTabById() {} }, loadLocalStorage: () => null, saveLocalStorage() {} },
+    plugin: {
+      manifest: { id: 'summit-desk' },
+      feishuServices: {
+        store: {
+          isAuthorized: () => true,
+          load: () => ({ user: { name: '张三', openId: 'ou_self' } })
+        },
+        api: {
+          listMyTasks: async () => ([
+            {
+              guid: 't1',
+              summary: '编写周报',
+              completed_at: '0',
+              due: { timestamp: String(Date.now()), is_all_day: true },
+              tasklists: [{ tasklist_guid: 'tl1', section_guid: 's1' }],
+              url: 'https://feishu.cn/task/t1'
+            }
+          ]),
+          listTasklists: async () => ([{ guid: 'tl1', name: '部门清单' }]),
+          listTasklistSections: async () => ([{ guid: 's1', name: '进行中' }, { guid: 's2', name: '待评审' }]),
+          listTasklistTasks: async () => ([
+            {
+              guid: 't1',
+              summary: '编写周报',
+              completed_at: '0',
+              due: { timestamp: String(Date.now()), is_all_day: true },
+              tasklists: [{ tasklist_guid: 'tl1', section_guid: 's1' }]
+            }
+          ]),
+          createTask: async (args) => {
+            createCalls++;
+            if (shouldTimeoutCreate) {
+              throw new FeishuUncertainWriteError(undefined, { clientToken: args.clientToken });
+            }
+            assert.match(args.clientToken, /^[0-9a-f-]{36}$/i);
+            assert.equal(args.assigneeOpenId, 'ou_self');
+            return { guid: 't-new', summary: args.summary, completed_at: '0', tasklists: [] };
+          },
+          updateTask: async (guid, patch, fields) => {
+            updateCalls.push({ guid, patch, fields });
+            return { guid, summary: '编写周报', ...patch };
+          },
+          moveTaskToSection: async () => {}
+        },
+        refreshState: { lastFeishuSyncAt: 0 }
+      }
+    }
+  };
+
+  const container = document.body.createDiv();
+  const card = { kind: 'feishu-tasks', feishuTasks: { viewMode: 'kanban', focus: 'all', tasklistGuid: '' } };
+  await def.render(ctx, card, container, { registerDomEvent() {} });
+  assert.match(container.textContent, /编写周报/);
+  assert.ok(container.querySelectorAll('.sd-kanban-col').length >= 5);
+
+  // Switch to Agenda view
+  const agendaBtn = [...container.querySelectorAll('button')].find(b => b.textContent.includes('日期清单'));
+  assert.ok(agendaBtn);
+  agendaBtn.click();
+  assert.ok(container.querySelector('.sd-agenda-list'));
+
+  // Toggle checkbox
+  const cb = container.querySelector('.sd-task-check');
+  assert.ok(cb);
+  cb.checked = true;
+  cb.dispatchEvent(new window.Event('change'));
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(updateCalls.length, 1);
+  assert.deepEqual(Array.from(updateCalls[0].fields), ['completed_at']);
+
+  // Quick-create normal
+  const addBtn = [...container.querySelectorAll('button')].find(b => b.textContent.includes('新建任务'));
+  addBtn.click();
+  const titleInput = container.querySelector('.sd-quick-create-title');
+  titleInput.value = '确认飞书权限';
+  const submitBtn = container.querySelector('.sd-quick-create-submit');
+  submitBtn.click();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(createCalls, 1);
+
+  // Quick-create UNCERTAIN_WRITE: displays notice and performs ZERO retries
+  shouldTimeoutCreate = true;
+  addBtn.click();
+  container.querySelector('.sd-quick-create-title').value = '超时任务';
+  container.querySelector('.sd-quick-create-submit').click();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(createCalls, 2); // 1 normal + 1 timed-out attempt, NO retry
+  assert.ok(notices.some(n => /核对|超时/.test(n)));
+
+  // renderEditor(containerEl, editorModal)
+  const editorEl = document.body.createDiv();
+  let saved = false;
+  def.renderEditor(editorEl, { card, opts: { save: () => { saved = true; } } });
+  const sel = editorEl.querySelector('select');
+  sel.value = 'agenda';
+  sel.dispatchEvent(new window.Event('change'));
+  assert.equal(card.feishuTasks.viewMode, 'agenda');
+  assert.equal(saved, true);
+});
+
+test('workbench-polish throttles Feishu cards within 60s on focus and refreshes after >= 60s without setInterval', () => {
+  const source = fs.readFileSync(path.join(root, 'src/workbench-polish.js'), 'utf8');
+  let now = 1_000_000;
+  let intervalCalls = 0;
+  const timers = [];
+  const refreshes = [];
+
+  class View {
+    constructor() { this.plugin = { settings: {} }; this.contentEl = { querySelector: () => null }; }
+    render() {}
+    refreshCards(kinds) { refreshes.push([...kinds]); return kinds.length; }
+    onPaneMenu() {}
+  }
+  class Plugin {
+    async onload() {}
+    whenHomeLayoutReady(fn) { fn(); }
+    register() {}
+    addCommand() {}
+    registerEvent() {}
+  }
+  class Settings { homeSection() {} }
+
+  const sandbox = {
+    Date: { now: () => now },
+    window: {
+      setTimeout: (fn) => { timers.push(fn); return timers.length; },
+      clearTimeout: () => {},
+      setInterval: () => { intervalCalls++; return 1; }
+    },
+    bs: Plugin,
+    En: View,
+    gs: Settings,
+    Io: () => ({ kind: 'none' }),
+    le: () => false,
+    require: () => ({ Notice: class {}, Setting: class {} })
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+
+  const plugin = new Plugin();
+  plugin.settings = {};
+  plugin.seenActiveHomeLeaves = new WeakSet();
+  plugin.app = { workspace: { activeLeaf: null, on: () => ({}), onLayoutReady: fn => fn() }, internalPlugins: { getPluginById: () => null } };
+  const leaf = { view: new View() };
+
+  // First focus: includes feishu-calendar & feishu-tasks
+  plugin.maybeRefreshOnFocus(leaf);
+  timers.shift()();
+  assert.equal(refreshes.length, 1);
+  assert.ok(refreshes[0].includes('feishu-calendar'));
+  assert.ok(refreshes[0].includes('feishu-tasks'));
+
+  // 10s later: throttles Feishu cards, keeps immediate local dataKinds
+  now += 10_000;
+  plugin.maybeRefreshOnFocus(leaf);
+  timers.shift()();
+  assert.equal(refreshes.length, 2);
+  assert.equal(refreshes[1].includes('feishu-calendar'), false);
+  assert.equal(refreshes[1].includes('feishu-tasks'), false);
+  assert.ok(refreshes[1].includes('recent'));
+
+  // +55s later (total 65s): Feishu cards refresh again
+  now += 55_000;
+  plugin.maybeRefreshOnFocus(leaf);
+  timers.shift()();
+  assert.equal(refreshes.length, 3);
+  assert.ok(refreshes[2].includes('feishu-calendar'));
+  assert.ok(refreshes[2].includes('feishu-tasks'));
+  assert.equal(intervalCalls, 0);
+});

@@ -1,0 +1,317 @@
+/* Feishu Calendar card (Today / Next 7 Days, RSVP badges, direct meeting link, and shared feishuServices wiring). */
+function ensureSummitFeishuServices(plugin) {
+  if (!plugin) return null;
+  if (plugin.feishuServices) return plugin.feishuServices;
+  const store = createFeishuCredentialStore();
+  const auth = createFeishuAuthClient({
+    store,
+    requestUrl: typeof re !== 'undefined' ? re.requestUrl : undefined
+  });
+  const api = createFeishuApiClient({
+    authClient: auth,
+    store,
+    requestUrl: typeof re !== 'undefined' ? re.requestUrl : undefined
+  });
+  plugin.feishuServices = {
+    store,
+    auth,
+    api,
+    refreshState: { lastFeishuSyncAt: 0, lastCalendarSyncAt: 0, lastTasksSyncAt: 0 }
+  };
+  if (typeof plugin.register === 'function') {
+    plugin.register(() => auth.cancelPendingFlow());
+  }
+  return plugin.feishuServices;
+}
+
+;(() => {
+  if (typeof bs !== 'undefined' && bs.prototype && !bs.prototype.__sdFeishuWired) {
+    const prevOnload = bs.prototype.onload;
+    bs.prototype.onload = async function (...args) {
+      ensureSummitFeishuServices(this);
+      if (typeof prevOnload === 'function') {
+        return prevOnload.apply(this, args);
+      }
+    };
+    bs.prototype.__sdFeishuWired = true;
+  }
+
+  function openExternalLink(url) {
+    if (!url) return;
+    if (typeof globalThis.openExternalUrl === 'function') {
+      globalThis.openExternalUrl(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener');
+    }
+  }
+
+  function openFeishuSettings(ctx) {
+    const app = ctx?.app;
+    if (!app) return;
+    try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
+    app.setting?.open?.();
+    const id = ctx?.plugin?.manifest?.id || 'summit-desk';
+    app.setting?.openTabById?.(id);
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function formatDayKey(dt) {
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  }
+
+  function parseEventBounds(ev) {
+    const startRaw = ev?.start_time || {};
+    const endRaw = ev?.end_time || {};
+    if (startRaw.date) {
+      return {
+        isAllDay: true,
+        dayKey: String(startRaw.date),
+        startMs: new Date(`${startRaw.date}T00:00:00`).getTime(),
+        endMs: new Date(`${endRaw.date || startRaw.date}T23:59:59`).getTime()
+      };
+    }
+    const startSec = Number(startRaw.timestamp || 0);
+    const endSec = Number(endRaw.timestamp || startSec);
+    const startMs = startSec * 1000;
+    const endMs = endSec * 1000;
+    return {
+      isAllDay: false,
+      dayKey: formatDayKey(new Date(startMs)),
+      startMs,
+      endMs
+    };
+  }
+
+  function formatTimeRange(bounds) {
+    if (bounds.isAllDay) return '全天';
+    const s = new Date(bounds.startMs);
+    const e = new Date(bounds.endMs);
+    return `${pad2(s.getHours())}:${pad2(s.getMinutes())} - ${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
+  }
+
+  function rsvpMeta(status) {
+    switch (status) {
+      case 'accept': return { label: '已接受', cls: 'sd-rsvp-accept' };
+      case 'tentative': return { label: '待定', cls: 'sd-rsvp-tentative' };
+      case 'decline': return { label: '已拒绝', cls: 'sd-rsvp-decline' };
+      case 'needs_action':
+      default:
+        return { label: '未回复', cls: 'sd-rsvp-pending' };
+    }
+  }
+
+  const stateByCard = new WeakMap();
+
+  function getCardState(card) {
+    let st = stateByCard.get(card);
+    if (!st) {
+      st = {
+        view: card?.feishuCalendar?.view === 'week' ? 'week' : 'today',
+        dayOffset: 0,
+        lastSyncAt: 0
+      };
+      stateByCard.set(card, st);
+    }
+    return st;
+  }
+
+  function renderAuthPrompt(container, ctx, message, showReauth = false) {
+    const box = container.createDiv({ cls: 'sd-empty-state sd-cal-empty' });
+    box.createDiv({ cls: 'sd-empty-title', text: message || '未连接飞书日历' });
+    box.createDiv({ cls: 'sd-empty-desc', text: '授权后将在本工作台直连展示主日历安排（不写入 Vault 笔记）。' });
+    const actions = box.createDiv({ cls: 'sd-empty-actions' });
+    const btn = actions.createEl('button', {
+      cls: 'sd-btn sd-btn-primary',
+      text: showReauth ? '重新授权飞书' : '打开飞书设置',
+      attr: { type: 'button' }
+    });
+    btn.addEventListener('click', () => openFeishuSettings(ctx));
+  }
+
+  const cardDef = {
+    kind: 'feishu-calendar',
+    templates: [{
+      id: 'feishu-calendar',
+      name: '飞书日历',
+      icon: 'calendar',
+      build: () => ({
+        kind: 'feishu-calendar',
+        title: '飞书日历',
+        w: 3,
+        h: 5,
+        feishuCalendar: { view: 'today' }
+      })
+    }],
+    liveness: { mode: 'static' },
+    async render(ctx, card, containerEl) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-feishu-calendar' });
+      const services = ctx?.plugin?.feishuServices || ensureSummitFeishuServices(ctx?.plugin);
+      if (!services || !services.store.isAuthorized()) {
+        renderAuthPrompt(root, ctx, '未连接飞书账号');
+        return;
+      }
+
+      const st = getCardState(card);
+      const header = root.createDiv({ cls: 'sd-card-toolbar' });
+      const seg = header.createDiv({ cls: 'sd-seg-group' });
+      const todayTab = seg.createEl('button', {
+        cls: `sd-seg-btn${st.view === 'today' ? ' is-active' : ''}`,
+        text: '今日日程',
+        attr: { type: 'button' }
+      });
+      const weekTab = seg.createEl('button', {
+        cls: `sd-seg-btn${st.view === 'week' ? ' is-active' : ''}`,
+        text: '未来 7 天',
+        attr: { type: 'button' }
+      });
+
+      const nav = header.createDiv({ cls: 'sd-cal-nav' });
+      if (st.view === 'today') {
+        const prevBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
+        const curBtn = nav.createEl('button', { cls: 'sd-btn-ghost', text: '今天', attr: { type: 'button' } });
+        const nextBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '›', attr: { type: 'button', title: '后一天' } });
+        prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        curBtn.addEventListener('click', () => { st.dayOffset = 0; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+      }
+      const syncLabel = nav.createSpan({ cls: 'sd-sync-time' });
+      const refreshBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
+
+      todayTab.addEventListener('click', () => {
+        st.view = 'today';
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+      weekTab.addEventListener('click', () => {
+        st.view = 'week';
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+      refreshBtn.addEventListener('click', () => {
+        if (services.refreshState) services.refreshState.lastFeishuSyncAt = Date.now();
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const body = root.createDiv({ cls: 'sd-cal-body' });
+      const loadingEl = body.createDiv({ cls: 'sd-loading', text: '正在同步飞书日程…' });
+
+      const now = new Date();
+      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
+      const startSec = Math.floor(baseDate.getTime() / 1000);
+      const spanDays = st.view === 'today' ? 1 : 7;
+      const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
+      const endSec = Math.floor(endDate.getTime() / 1000);
+
+      try {
+        const events = await services.api.listCalendarInstances(startSec, endSec);
+        st.lastSyncAt = Date.now();
+        if (services.refreshState) {
+          services.refreshState.lastCalendarSyncAt = st.lastSyncAt;
+          services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+        }
+        const dt = new Date(st.lastSyncAt);
+        syncLabel.textContent = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+        body.empty();
+
+        const normalized = (Array.isArray(events) ? events : [])
+          .map(ev => ({ ev, bounds: parseEventBounds(ev) }))
+          .sort((a, b) => a.bounds.startMs - b.bounds.startMs);
+
+        if (!normalized.length) {
+          body.createDiv({
+            cls: 'sd-empty-inline',
+            text: st.view === 'today' ? `${formatDayKey(baseDate)} 暂无日程` : '未来 7 天暂无日程'
+          });
+          return;
+        }
+
+        const nowMs = Date.now();
+        const renderRow = (parent, { ev, bounds }) => {
+          const isDeclined = ev.self_attendee_status === 'decline';
+          const isNow = !bounds.isAllDay && nowMs >= bounds.startMs && nowMs <= bounds.endMs;
+          const isSoon = !bounds.isAllDay && !isNow && bounds.startMs > nowMs && bounds.startMs - nowMs <= 30 * 60 * 1000;
+          const rowCls = ['sd-cal-event'];
+          if (isDeclined) rowCls.push('sd-cal-declined');
+          if (isNow) rowCls.push('sd-cal-now');
+          else if (isSoon) rowCls.push('sd-cal-soon');
+
+          const row = parent.createDiv({ cls: rowCls.join(' '), attr: { role: 'button', tabindex: '0' } });
+          row.createDiv({ cls: 'sd-cal-bar' });
+          const info = row.createDiv({ cls: 'sd-cal-info' });
+          const top = info.createDiv({ cls: 'sd-cal-meta' });
+          top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
+          const rsvp = rsvpMeta(ev.self_attendee_status);
+          top.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          info.createDiv({ cls: 'sd-cal-summary', text: ev.summary || '（无主题日程）' });
+
+          const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
+          const handleOpen = () => {
+            if (targetUrl) openExternalLink(targetUrl);
+          };
+          row.addEventListener('click', handleOpen);
+          row.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleOpen();
+            }
+          });
+        };
+
+        if (st.view === 'today') {
+          body.createDiv({ cls: 'sd-cal-day-header', text: formatDayKey(baseDate) });
+          const list = body.createDiv({ cls: 'sd-cal-list' });
+          for (const item of normalized) renderRow(list, item);
+        } else {
+          const groups = new Map();
+          for (const item of normalized) {
+            const key = item.bounds.dayKey || formatDayKey(baseDate);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(item);
+          }
+          for (const [dayKey, listItems] of groups.entries()) {
+            const sec = body.createDiv({ cls: 'sd-cal-day-group' });
+            sec.createDiv({ cls: 'sd-cal-day-header', text: dayKey });
+            const list = sec.createDiv({ cls: 'sd-cal-list' });
+            for (const item of listItems) renderRow(list, item);
+          }
+        }
+      } catch (error) {
+        loadingEl.remove();
+        body.empty();
+        if (error?.code === 'FEISHU_REAUTH_REQUIRED') {
+          renderAuthPrompt(body, ctx, '飞书授权已过期，请重新授权', true);
+          return;
+        }
+        const errBox = body.createDiv({ cls: 'sd-error-inline' });
+        errBox.createDiv({ text: `日历同步失败：${error.message}` });
+      }
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.feishuCalendar) card.feishuCalendar = { view: 'today' };
+      new re.Setting(containerEl)
+        .setName('默认视图')
+        .setDesc('选择卡片初始展示今日日程还是未来 7 天日程。')
+        .addDropdown((dd) => dd
+          .addOption('today', '今日日程')
+          .addOption('week', '未来 7 天')
+          .setValue(card.feishuCalendar.view || 'today')
+          .onChange((val) => {
+            card.feishuCalendar.view = val;
+            editorModal.opts.save();
+          }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '飞书日历',
+      templateLabel: '飞书日历',
+      description: '直连飞书主日历展示今日安排与未来 7 天日程（不写入笔记）'
+    });
+  }
+})();

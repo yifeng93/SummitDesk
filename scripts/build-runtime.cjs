@@ -20,7 +20,9 @@ const runtimeModules = [
   'src/feishu-credentials.js',
   'src/feishu-auth.js',
   'src/feishu-api.js',
-  'src/feishu-tasks-core.js'
+  'src/feishu-tasks-core.js',
+  'src/feishu-calendar-card.js',
+  'src/feishu-tasks-card.js'
 ];
 
 const runtime = runtimeModules

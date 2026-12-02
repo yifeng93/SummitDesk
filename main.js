@@ -1676,72 +1676,81 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
   };
 })();
 
-/* 2.2 workbench: local refresh without rebuilding the dashboard, and an
- * optional title surface that never changes header measurements. */
+/* 2.2 workbench: local refresh without rebuilding the dashboard, 60s Feishu focus throttle,
+ * and an optional title surface that never changes header measurements. */
 function carrotWorkbenchCore() {
-  // Schedule owns subscription refresh: rebuilding it here could fetch ICS.
-  const dataKinds=['tasks','recent','bookmarks','favorites','stats','search','heatmap'];
-  const titleMode=settings=>['auto','always','none'].includes(settings?.headerReadability)?settings.headerReadability:'none';
-  const protectTitle=(settings,background)=>titleMode(settings)==='always'||titleMode(settings)==='auto'&&background?.layout!=='banner'&&background?.kind!=='none'&&Number(background?.opacity??1)>0&&(background?.kind==='default'||!!background?.value);
-  return {dataKinds,titleMode,protectTitle};
+  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap'];
+  const feishuKinds = ['feishu-calendar', 'feishu-tasks'];
+  const FEISHU_FOCUS_THROTTLE_MS = 60_000;
+  const titleMode = settings => ['auto', 'always', 'none'].includes(settings?.headerReadability) ? settings.headerReadability : 'none';
+  const protectTitle = (settings, background) => titleMode(settings) === 'always' || titleMode(settings) === 'auto' && background?.layout !== 'banner' && background?.kind !== 'none' && Number(background?.opacity ?? 1) > 0 && (background?.kind === 'default' || !!background?.value);
+  return { dataKinds, feishuKinds, FEISHU_FOCUS_THROTTLE_MS, titleMode, protectTitle };
 }
-;(()=>{
-  const O=require('obsidian'),core=carrotWorkbenchCore();
-  if(typeof jl!=='undefined'&&Array.isArray(jl)&&!jl.some(entry=>entry.version==='2.2.0'))jl=[{version:'2.2.0',date:'2026-11-12',markdown:`### 安心工作台
+;(() => {
+  const O = require('obsidian'), core = carrotWorkbenchCore();
+  if (typeof jl !== 'undefined' && Array.isArray(jl) && !jl.some(entry => entry.version === '2.2.0')) jl = [{ version: '2.2.0', date: '2026-11-12', markdown: `### 安心工作台
 - 还原前先看摘要，恢复带任务的布局和卡片配置；应用前保留可恢复的本地备份。
 - 便签保存期间保护输入，原文成功后可单独重试草稿清理，编辑器跟随原笔记改名。
 - 返回主页局部刷新本地数据，更多菜单可主动刷新；专注和搜索继续保留。
 - 标题可读性保护随背景自动启用，也可在外观设置中关闭。
-- 修正循环任务日期、自定义项目字段、长期重复和午夜日历边界。`},...jl].sort((a,b)=>nf(a.version,b.version)?-1:nf(b.version,a.version)?1:0);
-  const applyTitle=view=>{
-    const title=view.contentEl?.querySelector('.hearth-title');
-    if(title)title.classList.toggle('carrot-title-protected',core.protectTitle(view.plugin.settings,Io(view.plugin.settings)));
+- 修正循环任务日期、自定义项目字段、长期重复和午夜日历边界。` }, ...jl].sort((a, b) => nf(a.version, b.version) ? -1 : nf(b.version, a.version) ? 1 : 0);
+  const applyTitle = view => {
+    const title = view.contentEl?.querySelector('.hearth-title');
+    if (title) title.classList.toggle('carrot-title-protected', core.protectTitle(view.plugin.settings, Io(view.plugin.settings)));
   };
-  const previousRender=En.prototype.render;
-  En.prototype.render=function(...args){const result=previousRender.apply(this,args);applyTitle(this);return result;};
-  bs.prototype.maybeRefreshOnFocus=function(leaf){
-    if(!(leaf?.view instanceof En))return;
+  const previousRender = En.prototype.render;
+  En.prototype.render = function (...args) { const result = previousRender.apply(this, args); applyTitle(this); return result; };
+  bs.prototype.maybeRefreshOnFocus = function (leaf) {
+    if (!(leaf?.view instanceof En)) return;
     this.seenActiveHomeLeaves?.add(leaf);
     // Obsidian updates recent-file history in the same leaf-change turn.
     // Read it after those subscribers, rather than repainting the old history.
     window.clearTimeout(this.__carrotFocusRefreshTimer);
-    this.__carrotFocusRefreshTimer=window.setTimeout(()=>{
-      this.__carrotFocusRefreshTimer=null;
-      if(this.app.workspace.activeLeaf&&this.app.workspace.activeLeaf!==leaf)return;
-      leaf.view.refreshCards(core.dataKinds);
-    },0);
+    this.__carrotFocusRefreshTimer = window.setTimeout(() => {
+      this.__carrotFocusRefreshTimer = null;
+      if (this.app.workspace.activeLeaf && this.app.workspace.activeLeaf !== leaf) return;
+      const now = Date.now();
+      const lastFeishu = Number(this.feishuServices?.refreshState?.lastFeishuSyncAt ?? this.__sdLastFeishuFocusRefreshAt ?? 0);
+      const shouldRefreshFeishu = lastFeishu === 0 || (now - lastFeishu) >= core.FEISHU_FOCUS_THROTTLE_MS;
+      const kinds = shouldRefreshFeishu ? [...core.dataKinds, ...core.feishuKinds] : [...core.dataKinds];
+      if (shouldRefreshFeishu) {
+        this.__sdLastFeishuFocusRefreshAt = now;
+        if (this.feishuServices?.refreshState) this.feishuServices.refreshState.lastFeishuSyncAt = now;
+      }
+      leaf.view.refreshCards(kinds);
+    }, 0);
   };
-  bs.prototype.runLiveRefresh=function(){
-    if(this.settings.liveRefresh&&!le(this.settings))return this.refreshDataCards(core.dataKinds);
+  bs.prototype.runLiveRefresh = function () {
+    if (this.settings.liveRefresh && !le(this.settings)) return this.refreshDataCards(core.dataKinds);
     return 0;
   };
-  const previousOnload=bs.prototype.onload;
-  bs.prototype.onload=async function(...args){
-    const result=await previousOnload.apply(this,args);
-    this.register(()=>{window.clearTimeout(this.__carrotFocusRefreshTimer);this.liveRefreshDebounced.cancel();});
-    this.addCommand({id:'refresh-workbench-data',name:'刷新工作台数据',callback:()=>this.refreshDataCards(core.dataKinds)});
-    this.registerEvent(this.app.workspace.on('file-open',()=>this.liveRefreshDebounced()));
-    this.whenHomeLayoutReady(()=>{
-      const bookmarks=this.app.internalPlugins.getPluginById('bookmarks')?.instance;
-      if(typeof bookmarks?.on==='function')this.registerEvent(bookmarks.on('changed',()=>this.liveRefreshDebounced()));
+  const previousOnload = bs.prototype.onload;
+  bs.prototype.onload = async function (...args) {
+    const result = await previousOnload.apply(this, args);
+    this.register(() => { window.clearTimeout(this.__carrotFocusRefreshTimer); this.liveRefreshDebounced.cancel(); });
+    this.addCommand({ id: 'refresh-workbench-data', name: '刷新工作台数据', callback: () => this.refreshDataCards(core.dataKinds) });
+    this.registerEvent(this.app.workspace.on('file-open', () => this.liveRefreshDebounced()));
+    this.whenHomeLayoutReady(() => {
+      const bookmarks = this.app.internalPlugins.getPluginById('bookmarks')?.instance;
+      if (typeof bookmarks?.on === 'function') this.registerEvent(bookmarks.on('changed', () => this.liveRefreshDebounced()));
     });
     return result;
   };
-  const previousMenu=En.prototype.onPaneMenu;
-  En.prototype.onPaneMenu=function(menu,...args){
-    const result=previousMenu?.call(this,menu,...args);
-    menu.addItem(item=>item.setTitle('刷新工作台数据').setIcon('refresh-cw').onClick(()=>{
-      if(this.arrangeMode)return void new O.Notice('先结束布局编辑，再刷新工作台数据。');
-      this.refreshCards(core.dataKinds);
+  const previousMenu = En.prototype.onPaneMenu;
+  En.prototype.onPaneMenu = function (menu, ...args) {
+    const result = previousMenu?.call(this, menu, ...args);
+    menu.addItem(item => item.setTitle('刷新工作台数据').setIcon('refresh-cw').onClick(() => {
+      if (this.arrangeMode) return void new O.Notice('先结束布局编辑，再刷新工作台数据。');
+      this.refreshCards([...core.dataKinds, ...core.feishuKinds]);
     }));
     return result;
   };
-  const previousHomeSection=gs.prototype.homeSection;
-  gs.prototype.homeSection=function(container,...args){
-    const result=previousHomeSection.call(this,container,...args);
-    new O.Setting(container).setName('标题可读性保护').setDesc('默认关闭，标题保持纯文字；可手动开启轻薄衬底，不改变位置。').addDropdown(control=>control
-      .addOption('none','关闭：保留原样').addOption('auto','自动：整页背景时保护').addOption('always','始终保护')
-      .setValue(core.titleMode(this.plugin.settings)).onChange(async value=>{this.plugin.settings.headerReadability=value;await this.save();}));
+  const previousHomeSection = gs.prototype.homeSection;
+  gs.prototype.homeSection = function (container, ...args) {
+    const result = previousHomeSection.call(this, container, ...args);
+    new O.Setting(container).setName('标题可读性保护').setDesc('默认关闭，标题保持纯文字；可手动开启轻薄衬底，不改变位置。').addDropdown(control => control
+      .addOption('none', '关闭：保留原样').addOption('auto', '自动：整页背景时保护').addOption('always', '始终保护')
+      .setValue(core.titleMode(this.plugin.settings)).onChange(async value => { this.plugin.settings.headerReadability = value; await this.save(); }));
     return result;
   };
 })();
@@ -3303,3 +3312,821 @@ function createFeishuTasksCore() {
 if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined') {
   module.exports = { createFeishuTasksCore };
 }
+
+/* Feishu Calendar card (Today / Next 7 Days, RSVP badges, direct meeting link, and shared feishuServices wiring). */
+function ensureSummitFeishuServices(plugin) {
+  if (!plugin) return null;
+  if (plugin.feishuServices) return plugin.feishuServices;
+  const store = createFeishuCredentialStore();
+  const auth = createFeishuAuthClient({
+    store,
+    requestUrl: typeof re !== 'undefined' ? re.requestUrl : undefined
+  });
+  const api = createFeishuApiClient({
+    authClient: auth,
+    store,
+    requestUrl: typeof re !== 'undefined' ? re.requestUrl : undefined
+  });
+  plugin.feishuServices = {
+    store,
+    auth,
+    api,
+    refreshState: { lastFeishuSyncAt: 0, lastCalendarSyncAt: 0, lastTasksSyncAt: 0 }
+  };
+  if (typeof plugin.register === 'function') {
+    plugin.register(() => auth.cancelPendingFlow());
+  }
+  return plugin.feishuServices;
+}
+
+;(() => {
+  if (typeof bs !== 'undefined' && bs.prototype && !bs.prototype.__sdFeishuWired) {
+    const prevOnload = bs.prototype.onload;
+    bs.prototype.onload = async function (...args) {
+      ensureSummitFeishuServices(this);
+      if (typeof prevOnload === 'function') {
+        return prevOnload.apply(this, args);
+      }
+    };
+    bs.prototype.__sdFeishuWired = true;
+  }
+
+  function openExternalLink(url) {
+    if (!url) return;
+    if (typeof globalThis.openExternalUrl === 'function') {
+      globalThis.openExternalUrl(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener');
+    }
+  }
+
+  function openFeishuSettings(ctx) {
+    const app = ctx?.app;
+    if (!app) return;
+    try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
+    app.setting?.open?.();
+    const id = ctx?.plugin?.manifest?.id || 'summit-desk';
+    app.setting?.openTabById?.(id);
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function formatDayKey(dt) {
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  }
+
+  function parseEventBounds(ev) {
+    const startRaw = ev?.start_time || {};
+    const endRaw = ev?.end_time || {};
+    if (startRaw.date) {
+      return {
+        isAllDay: true,
+        dayKey: String(startRaw.date),
+        startMs: new Date(`${startRaw.date}T00:00:00`).getTime(),
+        endMs: new Date(`${endRaw.date || startRaw.date}T23:59:59`).getTime()
+      };
+    }
+    const startSec = Number(startRaw.timestamp || 0);
+    const endSec = Number(endRaw.timestamp || startSec);
+    const startMs = startSec * 1000;
+    const endMs = endSec * 1000;
+    return {
+      isAllDay: false,
+      dayKey: formatDayKey(new Date(startMs)),
+      startMs,
+      endMs
+    };
+  }
+
+  function formatTimeRange(bounds) {
+    if (bounds.isAllDay) return '全天';
+    const s = new Date(bounds.startMs);
+    const e = new Date(bounds.endMs);
+    return `${pad2(s.getHours())}:${pad2(s.getMinutes())} - ${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
+  }
+
+  function rsvpMeta(status) {
+    switch (status) {
+      case 'accept': return { label: '已接受', cls: 'sd-rsvp-accept' };
+      case 'tentative': return { label: '待定', cls: 'sd-rsvp-tentative' };
+      case 'decline': return { label: '已拒绝', cls: 'sd-rsvp-decline' };
+      case 'needs_action':
+      default:
+        return { label: '未回复', cls: 'sd-rsvp-pending' };
+    }
+  }
+
+  const stateByCard = new WeakMap();
+
+  function getCardState(card) {
+    let st = stateByCard.get(card);
+    if (!st) {
+      st = {
+        view: card?.feishuCalendar?.view === 'week' ? 'week' : 'today',
+        dayOffset: 0,
+        lastSyncAt: 0
+      };
+      stateByCard.set(card, st);
+    }
+    return st;
+  }
+
+  function renderAuthPrompt(container, ctx, message, showReauth = false) {
+    const box = container.createDiv({ cls: 'sd-empty-state sd-cal-empty' });
+    box.createDiv({ cls: 'sd-empty-title', text: message || '未连接飞书日历' });
+    box.createDiv({ cls: 'sd-empty-desc', text: '授权后将在本工作台直连展示主日历安排（不写入 Vault 笔记）。' });
+    const actions = box.createDiv({ cls: 'sd-empty-actions' });
+    const btn = actions.createEl('button', {
+      cls: 'sd-btn sd-btn-primary',
+      text: showReauth ? '重新授权飞书' : '打开飞书设置',
+      attr: { type: 'button' }
+    });
+    btn.addEventListener('click', () => openFeishuSettings(ctx));
+  }
+
+  const cardDef = {
+    kind: 'feishu-calendar',
+    templates: [{
+      id: 'feishu-calendar',
+      name: '飞书日历',
+      icon: 'calendar',
+      build: () => ({
+        kind: 'feishu-calendar',
+        title: '飞书日历',
+        w: 3,
+        h: 5,
+        feishuCalendar: { view: 'today' }
+      })
+    }],
+    liveness: { mode: 'static' },
+    async render(ctx, card, containerEl) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-feishu-calendar' });
+      const services = ctx?.plugin?.feishuServices || ensureSummitFeishuServices(ctx?.plugin);
+      if (!services || !services.store.isAuthorized()) {
+        renderAuthPrompt(root, ctx, '未连接飞书账号');
+        return;
+      }
+
+      const st = getCardState(card);
+      const header = root.createDiv({ cls: 'sd-card-toolbar' });
+      const seg = header.createDiv({ cls: 'sd-seg-group' });
+      const todayTab = seg.createEl('button', {
+        cls: `sd-seg-btn${st.view === 'today' ? ' is-active' : ''}`,
+        text: '今日日程',
+        attr: { type: 'button' }
+      });
+      const weekTab = seg.createEl('button', {
+        cls: `sd-seg-btn${st.view === 'week' ? ' is-active' : ''}`,
+        text: '未来 7 天',
+        attr: { type: 'button' }
+      });
+
+      const nav = header.createDiv({ cls: 'sd-cal-nav' });
+      if (st.view === 'today') {
+        const prevBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
+        const curBtn = nav.createEl('button', { cls: 'sd-btn-ghost', text: '今天', attr: { type: 'button' } });
+        const nextBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '›', attr: { type: 'button', title: '后一天' } });
+        prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        curBtn.addEventListener('click', () => { st.dayOffset = 0; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+      }
+      const syncLabel = nav.createSpan({ cls: 'sd-sync-time' });
+      const refreshBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
+
+      todayTab.addEventListener('click', () => {
+        st.view = 'today';
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+      weekTab.addEventListener('click', () => {
+        st.view = 'week';
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+      refreshBtn.addEventListener('click', () => {
+        if (services.refreshState) services.refreshState.lastFeishuSyncAt = Date.now();
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const body = root.createDiv({ cls: 'sd-cal-body' });
+      const loadingEl = body.createDiv({ cls: 'sd-loading', text: '正在同步飞书日程…' });
+
+      const now = new Date();
+      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (st.view === 'today' ? st.dayOffset : 0), 0, 0, 0, 0);
+      const startSec = Math.floor(baseDate.getTime() / 1000);
+      const spanDays = st.view === 'today' ? 1 : 7;
+      const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
+      const endSec = Math.floor(endDate.getTime() / 1000);
+
+      try {
+        const events = await services.api.listCalendarInstances(startSec, endSec);
+        st.lastSyncAt = Date.now();
+        if (services.refreshState) {
+          services.refreshState.lastCalendarSyncAt = st.lastSyncAt;
+          services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+        }
+        const dt = new Date(st.lastSyncAt);
+        syncLabel.textContent = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+        body.empty();
+
+        const normalized = (Array.isArray(events) ? events : [])
+          .map(ev => ({ ev, bounds: parseEventBounds(ev) }))
+          .sort((a, b) => a.bounds.startMs - b.bounds.startMs);
+
+        if (!normalized.length) {
+          body.createDiv({
+            cls: 'sd-empty-inline',
+            text: st.view === 'today' ? `${formatDayKey(baseDate)} 暂无日程` : '未来 7 天暂无日程'
+          });
+          return;
+        }
+
+        const nowMs = Date.now();
+        const renderRow = (parent, { ev, bounds }) => {
+          const isDeclined = ev.self_attendee_status === 'decline';
+          const isNow = !bounds.isAllDay && nowMs >= bounds.startMs && nowMs <= bounds.endMs;
+          const isSoon = !bounds.isAllDay && !isNow && bounds.startMs > nowMs && bounds.startMs - nowMs <= 30 * 60 * 1000;
+          const rowCls = ['sd-cal-event'];
+          if (isDeclined) rowCls.push('sd-cal-declined');
+          if (isNow) rowCls.push('sd-cal-now');
+          else if (isSoon) rowCls.push('sd-cal-soon');
+
+          const row = parent.createDiv({ cls: rowCls.join(' '), attr: { role: 'button', tabindex: '0' } });
+          row.createDiv({ cls: 'sd-cal-bar' });
+          const info = row.createDiv({ cls: 'sd-cal-info' });
+          const top = info.createDiv({ cls: 'sd-cal-meta' });
+          top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
+          const rsvp = rsvpMeta(ev.self_attendee_status);
+          top.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          info.createDiv({ cls: 'sd-cal-summary', text: ev.summary || '（无主题日程）' });
+
+          const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
+          const handleOpen = () => {
+            if (targetUrl) openExternalLink(targetUrl);
+          };
+          row.addEventListener('click', handleOpen);
+          row.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleOpen();
+            }
+          });
+        };
+
+        if (st.view === 'today') {
+          body.createDiv({ cls: 'sd-cal-day-header', text: formatDayKey(baseDate) });
+          const list = body.createDiv({ cls: 'sd-cal-list' });
+          for (const item of normalized) renderRow(list, item);
+        } else {
+          const groups = new Map();
+          for (const item of normalized) {
+            const key = item.bounds.dayKey || formatDayKey(baseDate);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(item);
+          }
+          for (const [dayKey, listItems] of groups.entries()) {
+            const sec = body.createDiv({ cls: 'sd-cal-day-group' });
+            sec.createDiv({ cls: 'sd-cal-day-header', text: dayKey });
+            const list = sec.createDiv({ cls: 'sd-cal-list' });
+            for (const item of listItems) renderRow(list, item);
+          }
+        }
+      } catch (error) {
+        loadingEl.remove();
+        body.empty();
+        if (error?.code === 'FEISHU_REAUTH_REQUIRED') {
+          renderAuthPrompt(body, ctx, '飞书授权已过期，请重新授权', true);
+          return;
+        }
+        const errBox = body.createDiv({ cls: 'sd-error-inline' });
+        errBox.createDiv({ text: `日历同步失败：${error.message}` });
+      }
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.feishuCalendar) card.feishuCalendar = { view: 'today' };
+      new re.Setting(containerEl)
+        .setName('默认视图')
+        .setDesc('选择卡片初始展示今日日程还是未来 7 天日程。')
+        .addDropdown((dd) => dd
+          .addOption('today', '今日日程')
+          .addOption('week', '未来 7 天')
+          .setValue(card.feishuCalendar.view || 'today')
+          .onChange((val) => {
+            card.feishuCalendar.view = val;
+            editorModal.opts.save();
+          }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '飞书日历',
+      templateLabel: '飞书日历',
+      description: '直连飞书主日历展示今日安排与未来 7 天日程（不写入笔记）'
+    });
+  }
+})();
+
+/* Feishu Tasks workspace card (Dual Kanban: Urgency / Tasklist Sections + Agenda + safe write-back). */
+;(() => {
+  const FOCUS_OPTIONS = [
+    { id: 'all', label: '全部' },
+    { id: 'pending', label: '待办' },
+    { id: 'today', label: '今天' },
+    { id: 'overdue', label: '逾期' },
+    { id: 'unscheduled', label: '未排期' }
+  ];
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function openExternalLink(url) {
+    if (!url) return;
+    if (typeof globalThis.openExternalUrl === 'function') {
+      globalThis.openExternalUrl(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener');
+    }
+  }
+
+  function openFeishuSettings(ctx) {
+    const app = ctx?.app;
+    if (!app) return;
+    try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
+    app.setting?.open?.();
+    const id = ctx?.plugin?.manifest?.id || 'summit-desk';
+    app.setting?.openTabById?.(id);
+  }
+
+  function makeUuid() {
+    try {
+      const crypto = require('node:crypto');
+      if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    } catch {}
+    if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
+
+  function getFridayDateStr(now = new Date()) {
+    const day = now.getDay();
+    const diff = day <= 5 ? (5 - day) : (12 - day);
+    const friday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff, 12, 0, 0, 0);
+    return `${friday.getFullYear()}-${pad2(friday.getMonth() + 1)}-${pad2(friday.getDate())}`;
+  }
+
+  function showWriteError(error) {
+    if (error?.code === 'UNCERTAIN_WRITE') {
+      new re.Notice(error.message || '飞书响应超时，任务可能已变更或创建，请先到飞书核对后再点击刷新，避免重复操作。', 12000);
+      return;
+    }
+    new re.Notice(`飞书任务操作失败：${error?.message || '未知错误'}`, 8000);
+  }
+
+  const cardStateMap = new WeakMap();
+
+  function getCardState(card) {
+    let st = cardStateMap.get(card);
+    if (!st) {
+      const cfg = card?.feishuTasks || {};
+      st = {
+        viewMode: cfg.viewMode === 'agenda' ? 'agenda' : 'kanban',
+        focus: cfg.focus || 'all',
+        tasklistGuid: cfg.tasklistGuid || '',
+        query: '',
+        showQuickCreate: false,
+        tasks: [],
+        tasklists: [],
+        sections: [],
+        lastSyncAt: 0,
+        loadedOnce: false
+      };
+      cardStateMap.set(card, st);
+    }
+    return st;
+  }
+
+  const cardDef = {
+    kind: 'feishu-tasks',
+    templates: [{
+      id: 'feishu-tasks',
+      name: '飞书任务',
+      icon: 'check-square',
+      build: () => ({
+        kind: 'feishu-tasks',
+        title: '飞书任务',
+        w: 9,
+        h: 12,
+        feishuTasks: { viewMode: 'kanban', focus: 'all', tasklistGuid: '' }
+      })
+    }],
+    liveness: { mode: 'static' },
+    async render(ctx, card, containerEl) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-feishu-tasks' });
+      const services = ctx?.plugin?.feishuServices || (typeof ensureSummitFeishuServices === 'function' ? ensureSummitFeishuServices(ctx?.plugin) : null);
+      if (!services || !services.store.isAuthorized()) {
+        const box = root.createDiv({ cls: 'sd-empty-state' });
+        box.createDiv({ cls: 'sd-empty-title', text: '未连接飞书任务' });
+        box.createDiv({ cls: 'sd-empty-desc', text: '授权后可在此查看「我的任务」与任务清单看板，并支持轻量写回飞书。' });
+        const btn = box.createEl('button', { cls: 'sd-btn sd-btn-primary', text: '打开飞书设置', attr: { type: 'button' } });
+        btn.addEventListener('click', () => openFeishuSettings(ctx));
+        return;
+      }
+
+      const tasksCore = createFeishuTasksCore();
+      const st = getCardState(card);
+
+      // Toolbar
+      const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-tasks-toolbar' });
+      const viewToggle = toolbar.createDiv({ cls: 'sd-seg-group' });
+      const kanbanBtn = viewToggle.createEl('button', {
+        cls: `sd-seg-btn${st.viewMode === 'kanban' ? ' is-active' : ''}`,
+        text: '看板',
+        attr: { type: 'button' }
+      });
+      const agendaBtn = viewToggle.createEl('button', {
+        cls: `sd-seg-btn${st.viewMode === 'agenda' ? ' is-active' : ''}`,
+        text: '日期清单',
+        attr: { type: 'button' }
+      });
+
+      const listSelect = toolbar.createEl('select', { cls: 'sd-select sd-tasklist-select' });
+      const defaultOpt = listSelect.createEl('option', { text: '我的任务（全部）' });
+      defaultOpt.value = '';
+      for (const tl of st.tasklists) {
+        const opt = listSelect.createEl('option', { text: tl.name || tl.guid });
+        opt.value = tl.guid;
+      }
+      listSelect.value = st.tasklistGuid;
+
+      const searchInput = toolbar.createEl('input', {
+        cls: 'sd-input sd-tasks-search',
+        type: 'text',
+        placeholder: '搜索飞书任务…',
+        value: st.query
+      });
+
+      const addBtn = toolbar.createEl('button', {
+        cls: 'sd-btn sd-btn-primary sd-quick-create-toggle',
+        text: '+ 新建任务',
+        attr: { type: 'button' }
+      });
+
+      const syncMeta = toolbar.createDiv({ cls: 'sd-tasks-sync' });
+      const syncLabel = syncMeta.createSpan({ cls: 'sd-sync-time' });
+      const refreshBtn = syncMeta.createEl('button', {
+        cls: 'sd-icon-btn',
+        text: '↻',
+        attr: { type: 'button', title: '刷新飞书任务' }
+      });
+
+      // Quick focus pills
+      const focusBar = root.createDiv({ cls: 'sd-focus-bar' });
+      for (const pill of FOCUS_OPTIONS) {
+        const pBtn = focusBar.createEl('button', {
+          cls: `sd-pill${st.focus === pill.id ? ' is-active' : ''}`,
+          text: pill.label,
+          attr: { type: 'button' }
+        });
+        pBtn.addEventListener('click', () => {
+          st.focus = pill.id;
+          repaintBody();
+          focusBar.querySelectorAll('.sd-pill').forEach((el, idx) => {
+            el.classList.toggle('is-active', FOCUS_OPTIONS[idx].id === st.focus);
+          });
+        });
+      }
+
+      // Quick create bar
+      const quickBar = root.createDiv({ cls: 'sd-quick-create-bar' });
+      quickBar.hidden = !st.showQuickCreate;
+      const qcTitle = quickBar.createEl('input', {
+        cls: 'sd-input sd-quick-create-title',
+        type: 'text',
+        placeholder: '输入任务标题，回车或点击创建…'
+      });
+      const qcDate = quickBar.createEl('input', {
+        cls: 'sd-input sd-quick-create-date',
+        type: 'date'
+      });
+      const qcSubmit = quickBar.createEl('button', {
+        cls: 'sd-btn sd-btn-primary sd-quick-create-submit',
+        text: '创建',
+        attr: { type: 'button' }
+      });
+
+      const body = root.createDiv({ cls: 'sd-tasks-body' });
+
+      function updateSyncLabel() {
+        if (!st.lastSyncAt) { syncLabel.textContent = ''; return; }
+        const dt = new Date(st.lastSyncAt);
+        syncLabel.textContent = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+      }
+
+      function renderTaskCard(parent, task) {
+        const itemEl = parent.createDiv({
+          cls: `sd-task-item${task.done ? ' is-done' : ''}`,
+          attr: { 'data-guid': task.guid, draggable: st.viewMode === 'kanban' && st.tasklistGuid ? 'true' : 'false' }
+        });
+        if (st.viewMode === 'kanban' && st.tasklistGuid) {
+          itemEl.addEventListener('dragstart', (e) => {
+            e.dataTransfer?.setData('text/plain', task.guid);
+          });
+        }
+
+        const cb = itemEl.createEl('input', { cls: 'sd-task-check', type: 'checkbox' });
+        cb.checked = task.done;
+        cb.addEventListener('change', async () => {
+          const nextDone = cb.checked;
+          cb.disabled = true;
+          itemEl.classList.add('is-saving');
+          try {
+            const completedAt = nextDone ? String(Date.now()) : '0';
+            await services.api.updateTask(task.guid, { completed_at: completedAt }, ['completed_at']);
+            task.done = nextDone;
+            task.completedAtMs = nextDone ? Number(completedAt) : 0;
+            repaintBody();
+          } catch (error) {
+            cb.checked = !nextDone;
+            showWriteError(error);
+          } finally {
+            cb.disabled = false;
+            itemEl.classList.remove('is-saving');
+          }
+        });
+
+        const content = itemEl.createDiv({ cls: 'sd-task-content' });
+        content.createDiv({ cls: 'sd-task-title', text: task.summary });
+
+        const metaRow = content.createDiv({ cls: 'sd-task-meta' });
+        const overdue = tasksCore.isOverdue(task);
+        const dueBtn = metaRow.createEl('button', {
+          cls: `sd-due-badge${overdue ? ' is-overdue' : ''}${!task.dueDay ? ' is-empty' : ''}`,
+          text: task.dueDay || '设日期',
+          attr: { type: 'button' }
+        });
+
+        let popover = null;
+        dueBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (popover) { popover.remove(); popover = null; return; }
+          popover = itemEl.createDiv({ cls: 'sd-due-popover' });
+          const now = new Date();
+          const presets = [
+            { label: '今天', day: tasksCore.toLocalDayStr(now) },
+            { label: '明天', day: tasksCore.addDaysLocal(now, 1) },
+            { label: '本周五', day: getFridayDateStr(now) },
+            { label: '清除', day: null }
+          ];
+          const applyDue = async (dayStr) => {
+            popover?.remove();
+            popover = null;
+            const duePayload = tasksCore.formatDuePayload(dayStr, true);
+            try {
+              await services.api.updateTask(task.guid, { due: duePayload }, ['due']);
+              task.dueMs = duePayload ? Number(duePayload.timestamp) : null;
+              task.dueDay = dayStr || '';
+              task.isAllDay = true;
+              repaintBody();
+            } catch (error) {
+              showWriteError(error);
+            }
+          };
+          for (const preset of presets) {
+            const p = popover.createEl('button', { cls: 'sd-btn-ghost', text: preset.label, attr: { type: 'button' } });
+            p.addEventListener('click', () => applyDue(preset.day));
+          }
+          const customInput = popover.createEl('input', { cls: 'sd-input', type: 'date', value: task.dueDay || '' });
+          customInput.addEventListener('change', () => {
+            if (customInput.value) applyDue(customInput.value);
+          });
+        });
+
+        if (task.url) {
+          const extBtn = itemEl.createEl('button', {
+            cls: 'sd-icon-btn sd-task-ext',
+            text: '↗',
+            attr: { type: 'button', title: '在飞书中打开' }
+          });
+          extBtn.addEventListener('click', () => openExternalLink(task.url));
+        }
+      }
+
+      function repaintBody() {
+        body.empty();
+        const filtered = tasksCore.filterTasks(st.tasks, {
+          focus: st.focus,
+          query: st.query,
+          tasklistGuid: st.tasklistGuid
+        });
+
+        if (st.viewMode === 'kanban') {
+          const board = body.createDiv({ cls: 'sd-kanban-board' });
+          const columns = st.tasklistGuid
+            ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections)
+            : tasksCore.groupByKanbanUrgency(filtered);
+          for (const col of columns) {
+            const colEl = board.createDiv({ cls: 'sd-kanban-col', attr: { 'data-col-id': col.id } });
+            const colHead = colEl.createDiv({ cls: 'sd-kanban-col-head' });
+            colHead.createSpan({ cls: 'sd-kanban-col-title', text: col.title });
+            colHead.createSpan({ cls: 'sd-badge-count', text: String(col.items.length) });
+            const list = colEl.createDiv({ cls: 'sd-kanban-col-items' });
+            if (st.tasklistGuid && col.id !== 'done') {
+              colEl.addEventListener('dragover', (e) => { e.preventDefault(); colEl.classList.add('is-drag-over'); });
+              colEl.addEventListener('dragleave', () => colEl.classList.remove('is-drag-over'));
+              colEl.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                colEl.classList.remove('is-drag-over');
+                const guid = e.dataTransfer?.getData('text/plain');
+                const targetTask = st.tasks.find(t => t.guid === guid);
+                if (!targetTask || targetTask.done) return;
+                const targetSection = col.id === '__no_section__' ? '' : col.id;
+                try {
+                  await services.api.moveTaskToSection(guid, st.tasklistGuid, targetSection);
+                  targetTask.sectionByTasklist[st.tasklistGuid] = targetSection;
+                  repaintBody();
+                } catch (error) {
+                  showWriteError(error);
+                }
+              });
+            }
+            for (const item of col.items) renderTaskCard(list, item);
+          }
+        } else {
+          const agenda = body.createDiv({ cls: 'sd-agenda-list' });
+          const groups = tasksCore.groupByAgenda(filtered);
+          let hasAny = false;
+          for (const g of groups) {
+            if (!g.items.length) continue;
+            hasAny = true;
+            const sec = agenda.createDiv({ cls: 'sd-agenda-group' });
+            const gHead = sec.createDiv({ cls: 'sd-agenda-group-head' });
+            gHead.createSpan({ text: g.title });
+            gHead.createSpan({ cls: 'sd-badge-count', text: String(g.items.length) });
+            const list = sec.createDiv({ cls: 'sd-agenda-items' });
+            for (const item of g.items) renderTaskCard(list, item);
+          }
+          if (!hasAny) {
+            agenda.createDiv({ cls: 'sd-empty-inline', text: '当前筛选下没有飞书任务' });
+          }
+        }
+      }
+
+      async function loadData(force = false) {
+        if (!force && st.loadedOnce && st.tasks.length) {
+          updateSyncLabel();
+          repaintBody();
+          return;
+        }
+        body.empty();
+        body.createDiv({ cls: 'sd-loading', text: '正在加载飞书任务…' });
+        try {
+          const [tasklists, rawTasks] = await Promise.all([
+            services.api.listTasklists(),
+            st.tasklistGuid ? services.api.listTasklistTasks(st.tasklistGuid) : services.api.listMyTasks()
+          ]);
+          let sections = [];
+          if (st.tasklistGuid) {
+            sections = await services.api.listTasklistSections(st.tasklistGuid);
+          }
+          st.tasklists = Array.isArray(tasklists) ? tasklists : [];
+          st.sections = Array.isArray(sections) ? sections : [];
+          st.tasks = (Array.isArray(rawTasks) ? rawTasks : []).map(tasksCore.normalizeTask);
+          st.lastSyncAt = Date.now();
+          st.loadedOnce = true;
+          if (services.refreshState) {
+            services.refreshState.lastTasksSyncAt = st.lastSyncAt;
+            services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+          }
+          listSelect.replaceChildren();
+          const allOpt = listSelect.createEl('option', { text: '我的任务（全部）' });
+          allOpt.value = '';
+          for (const tl of st.tasklists) {
+            const opt = listSelect.createEl('option', { text: tl.name || tl.guid });
+            opt.value = tl.guid;
+          }
+          listSelect.value = st.tasklistGuid;
+          updateSyncLabel();
+          repaintBody();
+        } catch (error) {
+          body.empty();
+          if (error?.code === 'FEISHU_REAUTH_REQUIRED') {
+            const box = body.createDiv({ cls: 'sd-empty-state' });
+            box.createDiv({ cls: 'sd-empty-title', text: '飞书授权已过期，请重新授权' });
+            const btn = box.createEl('button', { cls: 'sd-btn sd-btn-primary', text: '重新授权', attr: { type: 'button' } });
+            btn.addEventListener('click', () => openFeishuSettings(ctx));
+            return;
+          }
+          body.createDiv({ cls: 'sd-error-inline', text: `飞书任务加载失败：${error.message}` });
+        }
+      }
+
+      kanbanBtn.addEventListener('click', () => {
+        st.viewMode = 'kanban';
+        kanbanBtn.classList.add('is-active');
+        agendaBtn.classList.remove('is-active');
+        repaintBody();
+      });
+      agendaBtn.addEventListener('click', () => {
+        st.viewMode = 'agenda';
+        agendaBtn.classList.add('is-active');
+        kanbanBtn.classList.remove('is-active');
+        repaintBody();
+      });
+      listSelect.addEventListener('change', () => {
+        st.tasklistGuid = listSelect.value;
+        loadData(true);
+      });
+      searchInput.addEventListener('input', () => {
+        st.query = searchInput.value;
+        repaintBody();
+      });
+      addBtn.addEventListener('click', () => {
+        st.showQuickCreate = !st.showQuickCreate;
+        quickBar.hidden = !st.showQuickCreate;
+        if (st.showQuickCreate) qcTitle.focus?.();
+      });
+      refreshBtn.addEventListener('click', () => loadData(true));
+
+      const submitCreate = async () => {
+        const title = qcTitle.value.trim();
+        if (!title) return;
+        qcSubmit.disabled = true;
+        try {
+          const creds = services.store.load();
+          const duePayload = qcDate.value ? tasksCore.formatDuePayload(qcDate.value, true) : null;
+          const created = await services.api.createTask({
+            summary: title,
+            dueTimestampMs: duePayload ? Number(duePayload.timestamp) : undefined,
+            isAllDay: true,
+            tasklistGuid: st.tasklistGuid || undefined,
+            assigneeOpenId: creds?.user?.openId || undefined,
+            clientToken: makeUuid()
+          });
+          st.tasks.unshift(tasksCore.normalizeTask(created));
+          qcTitle.value = '';
+          qcDate.value = '';
+          st.showQuickCreate = false;
+          quickBar.hidden = true;
+          repaintBody();
+        } catch (error) {
+          showWriteError(error);
+        } finally {
+          qcSubmit.disabled = false;
+        }
+      };
+      qcSubmit.addEventListener('click', submitCreate);
+      qcTitle.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitCreate();
+        }
+      });
+
+      await loadData(true);
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.feishuTasks) card.feishuTasks = { viewMode: 'kanban', focus: 'all', tasklistGuid: '' };
+      new re.Setting(containerEl)
+        .setName('默认任务视图')
+        .setDesc('选择打开卡片时默认展示看板视图或日期清单视图。')
+        .addDropdown((dd) => dd
+          .addOption('kanban', '看板')
+          .addOption('agenda', '日期清单')
+          .setValue(card.feishuTasks.viewMode || 'kanban')
+          .onChange((val) => {
+            card.feishuTasks.viewMode = val;
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('默认筛选范围')
+        .addDropdown((dd) => dd
+          .addOption('all', '全部')
+          .addOption('pending', '待办')
+          .addOption('today', '今天')
+          .addOption('overdue', '逾期')
+          .addOption('unscheduled', '未排期')
+          .setValue(card.feishuTasks.focus || 'all')
+          .onChange((val) => {
+            card.feishuTasks.focus = val;
+            editorModal.opts.save();
+          }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '飞书任务',
+      templateLabel: '飞书任务',
+      description: '直连飞书任务 v2，支持双维看板、日期清单与轻量写回'
+    });
+  }
+})();
