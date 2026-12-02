@@ -63,10 +63,12 @@
     let st = cardStateMap.get(card);
     if (!st) {
       const cfg = card?.feishuTasks || {};
+      const limitNum = Number(cfg.completedLimit);
       st = {
-        viewMode: cfg.viewMode === 'agenda' ? 'agenda' : 'kanban',
+        viewMode: cfg.viewMode === 'kanban' ? 'kanban' : 'agenda',
         focus: cfg.focus || 'all',
         tasklistGuid: cfg.tasklistGuid || '',
+        completedLimit: Number.isFinite(limitNum) && limitNum > 0 ? limitNum : 5,
         query: '',
         showQuickCreate: false,
         tasks: [],
@@ -90,8 +92,8 @@
         kind: 'feishu-tasks',
         title: '飞书任务',
         w: 9,
-        h: 12,
-        feishuTasks: { viewMode: 'kanban', focus: 'all', tasklistGuid: '' }
+        h: 9,
+        feishuTasks: { viewMode: 'agenda', focus: 'all', tasklistGuid: '', completedLimit: 5 }
       })
     }],
     liveness: { mode: 'static' },
@@ -202,7 +204,7 @@
 
       function renderTaskCard(parent, task) {
         const itemEl = parent.createDiv({
-          cls: `sd-task-item${task.done ? ' is-done' : ''}`,
+          cls: `sd-task-item sd-task-row-compact${task.done ? ' is-done' : ''}`,
           attr: { 'data-guid': task.guid, draggable: st.viewMode === 'kanban' && st.tasklistGuid ? 'true' : 'false' }
         });
         if (st.viewMode === 'kanban' && st.tasklistGuid) {
@@ -232,15 +234,14 @@
           }
         });
 
-        const content = itemEl.createDiv({ cls: 'sd-task-content' });
-        content.createDiv({ cls: 'sd-task-title', text: task.summary });
+        itemEl.createSpan({ cls: 'sd-task-title', text: task.summary, attr: { title: task.summary } });
 
-        const metaRow = content.createDiv({ cls: 'sd-task-meta' });
+        const rightSide = itemEl.createDiv({ cls: 'sd-task-right' });
         const overdue = tasksCore.isOverdue(task);
-        const dueBtn = metaRow.createEl('button', {
-          cls: `sd-due-badge${overdue ? ' is-overdue' : ''}${!task.dueDay ? ' is-empty' : ''}`,
-          text: task.dueDay || '设日期',
-          attr: { type: 'button' }
+        const dueBtn = rightSide.createEl('button', {
+          cls: `sd-due-badge sd-due-badge-compact${overdue ? ' is-overdue' : ''}${!task.dueDay ? ' is-empty' : ''}`,
+          text: tasksCore.formatShortDue(task.dueDay),
+          attr: { type: 'button', title: task.dueDay || '设置截止日期' }
         });
 
         let popover = null;
@@ -280,13 +281,20 @@
         });
 
         if (task.url) {
-          const extBtn = itemEl.createEl('button', {
+          const extBtn = rightSide.createEl('button', {
             cls: 'sd-icon-btn sd-task-ext',
             text: '↗',
             attr: { type: 'button', title: '在飞书中打开' }
           });
           extBtn.addEventListener('click', () => openExternalLink(task.url));
         }
+      }
+
+      function formatBucketCount(col) {
+        if (col.id === 'done' && col.totalCount > col.items.length) {
+          return `${col.items.length}/${col.totalCount}`;
+        }
+        return String(col.items.length);
       }
 
       function repaintBody() {
@@ -296,17 +304,23 @@
           query: st.query,
           tasklistGuid: st.tasklistGuid
         });
+        const now = new Date();
+        const opts = { completedLimit: st.completedLimit };
 
         if (st.viewMode === 'kanban') {
           const board = body.createDiv({ cls: 'sd-kanban-board' });
           const columns = st.tasklistGuid
-            ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections)
-            : tasksCore.groupByKanbanUrgency(filtered);
+            ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections, opts)
+            : tasksCore.groupByKanbanUrgency(filtered, now, opts);
           for (const col of columns) {
             const colEl = board.createDiv({ cls: 'sd-kanban-col', attr: { 'data-col-id': col.id } });
             const colHead = colEl.createDiv({ cls: 'sd-kanban-col-head' });
             colHead.createSpan({ cls: 'sd-kanban-col-title', text: col.title });
-            colHead.createSpan({ cls: 'sd-badge-count', text: String(col.items.length) });
+            colHead.createSpan({
+              cls: 'sd-badge-count',
+              text: formatBucketCount(col),
+              attr: col.id === 'done' && col.totalCount > col.items.length ? { title: `仅显示最近 ${col.items.length} 条已完成（共 ${col.totalCount} 条）` } : {}
+            });
             const list = colEl.createDiv({ cls: 'sd-kanban-col-items' });
             if (st.tasklistGuid && col.id !== 'done') {
               colEl.addEventListener('dragover', (e) => { e.preventDefault(); colEl.classList.add('is-drag-over'); });
@@ -331,15 +345,15 @@
           }
         } else {
           const agenda = body.createDiv({ cls: 'sd-agenda-list' });
-          const groups = tasksCore.groupByAgenda(filtered);
+          const groups = tasksCore.groupByAgenda(filtered, now, opts);
           let hasAny = false;
           for (const g of groups) {
             if (!g.items.length) continue;
             hasAny = true;
             const sec = agenda.createDiv({ cls: 'sd-agenda-group' });
             const gHead = sec.createDiv({ cls: 'sd-agenda-group-head' });
-            gHead.createSpan({ text: g.title });
-            gHead.createSpan({ cls: 'sd-badge-count', text: String(g.items.length) });
+            gHead.createSpan({ text: g.id === 'done' && g.totalCount > g.items.length ? `${g.title}（最近 ${g.items.length}）` : g.title });
+            gHead.createSpan({ cls: 'sd-badge-count', text: formatBucketCount(g) });
             const list = sec.createDiv({ cls: 'sd-agenda-items' });
             for (const item of g.items) renderTaskCard(list, item);
           }
@@ -485,16 +499,25 @@
     },
     renderEditor(containerEl, editorModal) {
       const card = editorModal.card;
-      if (!card.feishuTasks) card.feishuTasks = { viewMode: 'kanban', focus: 'all', tasklistGuid: '' };
+      if (!card.feishuTasks) card.feishuTasks = { viewMode: 'agenda', focus: 'all', tasklistGuid: '', completedLimit: 5 };
       new re.Setting(containerEl)
         .setName('默认任务视图')
-        .setDesc('选择打开卡片时默认展示看板视图或日期清单视图。')
+        .setDesc('选择打开卡片时默认展示紧凑日期清单或看板视图。')
         .addDropdown((dd) => dd
+          .addOption('agenda', '日期清单（紧凑推荐）')
           .addOption('kanban', '看板')
-          .addOption('agenda', '日期清单')
-          .setValue(card.feishuTasks.viewMode || 'kanban')
+          .setValue(card.feishuTasks.viewMode || 'agenda')
           .onChange((val) => {
             card.feishuTasks.viewMode = val;
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('已完成展示上限')
+        .setDesc('仅保留最近 N 条已完成任务，节省首屏空间。')
+        .addText((t) => t
+          .setValue(String(card.feishuTasks.completedLimit ?? 5))
+          .onChange((val) => {
+            card.feishuTasks.completedLimit = Math.max(1, Math.min(50, Number(val) || 5));
             editorModal.opts.save();
           }));
       new re.Setting(containerEl)

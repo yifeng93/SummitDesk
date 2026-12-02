@@ -7,7 +7,7 @@
   "themeColorTarget": "none",
   "showSearch": true,
   "searchPlaceholder": "",
-  "showNewNoteButton": true,
+  "showNewNoteButton": false,
   "newNoteButtonMode": "newNote",
   "searchContents": true,
   "searchEngine": "builtin",
@@ -25,22 +25,7 @@
   "liveRefresh": false,
   "mobileSearchOnly": false,
   "showMobileActionBar": false,
-  "mobileActionButtons": [
-    {
-      "id": "action-new-note",
-      "label": "新建笔记",
-      "icon": "plus",
-      "type": "command",
-      "target": "summit-desk:new-note"
-    },
-    {
-      "id": "action-daily-note",
-      "label": "今日日记",
-      "icon": "calendar",
-      "type": "command",
-      "target": "summit-desk:open-daily-note"
-    }
-  ],
+  "mobileActionButtons": [],
   "disableExternalCalls": false,
   "openIn": "tab",
   "openInOverrides": {
@@ -79,9 +64,9 @@
           "h": 2,
           "id": "card-sd-clock",
           "fx": 0,
-          "fw": 0.25,
+          "fw": 0.27,
           "fy": 0,
-          "fh": 118,
+          "fh": 108,
           "clock": {
             "mode": "digital",
             "hourFormat": "24"
@@ -94,42 +79,29 @@
           "x": 0,
           "y": 2,
           "w": 3,
-          "h": 5,
+          "h": 4,
           "id": "card-sd-feishu-calendar",
           "fx": 0,
-          "fw": 0.25,
-          "fy": 134,
-          "fh": 380,
+          "fw": 0.27,
+          "fy": 120,
+          "fh": 304,
           "feishuCalendar": {
             "view": "today"
           }
         },
         {
-          "kind": "bookmarks",
-          "title": "书签",
-          "x": 0,
-          "y": 7,
-          "w": 3,
-          "h": 3,
-          "id": "card-sd-bookmarks",
-          "fx": 0,
-          "fw": 0.25,
-          "fy": 530,
-          "fh": 210
-        },
-        {
           "kind": "recent",
           "title": "最近打开",
-          "count": 10,
+          "count": 8,
           "x": 0,
-          "y": 10,
+          "y": 6,
           "w": 3,
-          "h": 4,
+          "h": 3,
           "id": "card-sd-recent",
           "fx": 0,
-          "fw": 0.25,
-          "fy": 756,
-          "fh": 320
+          "fw": 0.27,
+          "fy": 436,
+          "fh": 204
         },
         {
           "kind": "feishu-tasks",
@@ -137,17 +109,39 @@
           "x": 3,
           "y": 0,
           "w": 9,
-          "h": 14,
+          "h": 9,
           "id": "card-sd-feishu-tasks",
-          "fx": 0.265,
-          "fw": 0.735,
+          "fx": 0.285,
+          "fw": 0.715,
           "fy": 0,
-          "fh": 1076,
+          "fh": 640,
           "feishuTasks": {
-            "viewMode": "kanban",
+            "viewMode": "agenda",
             "focus": "all",
-            "tasklistGuid": ""
+            "tasklistGuid": "",
+            "completedLimit": 5
           }
+        }
+      ],
+      "fitToPage": false
+    },
+    {
+      "id": "dash-summit-approval",
+      "name": "审批中心",
+      "cards": [
+        {
+          "kind": "wiki-approval",
+          "title": "知识库入库审批中心",
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 9,
+          "id": "card-sd-wiki-approval",
+          "fx": 0,
+          "fw": 1,
+          "fy": 0,
+          "fh": 680,
+          "wikiApproval": {}
         }
       ],
       "fitToPage": false
@@ -164,14 +158,6 @@
   "maxWidth": 1600,
   "lastSeenVersion": "0.1.0",
   "setupStatus": "done",
-  "homeToolbarActions": [
-    {
-      "id": "daily-note",
-      "label": "打开/创建今天的日记",
-      "icon": "calendar-days",
-      "commandId": "daily-notes",
-      "enabled": true
-    }
-  ],
+  "homeToolbarActions": [],
   "headerReadability": "none"
 }

@@ -6,8 +6,9 @@ const root = path.resolve(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 
 const defaults = JSON.parse(read('resources/defaults.json'));
-assert.equal(defaults.dashboards.length, 1);
-assert.equal(defaults.dashboards[0].cards.length, 5);
+assert.equal(defaults.dashboards.length, 2);
+assert.equal(defaults.dashboards[0].cards.length, 4);
+assert.equal(defaults.dashboards[1].cards.length, 1);
 
 const runtimeModules = [
   'src/home-base.js',
@@ -27,6 +28,8 @@ const runtimeModules = [
   'src/wiki-scaffold.js',
   'src/dept-projects-card.js',
   'src/dept-recent-card.js',
+  'src/wiki-approval-core.js',
+  'src/wiki-approval-card.js',
   'src/summit-settings.js'
 ];
 

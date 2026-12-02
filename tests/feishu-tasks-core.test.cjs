@@ -147,3 +147,33 @@ test('formatDuePayload returns local millisecond string or null', () => {
   assert.equal(core.formatDuePayload(null), null);
   assert.equal(core.formatDuePayload(''), null);
 });
+
+test('completedLimit caps done items to latest 5 sorted by completedAtMs desc and formatShortDue stays compact', () => {
+  const now = new Date(2026, 11, 2, 12, 0, 0);
+  const doneTasks = Array.from({ length: 8 }, (_, idx) => core.normalizeTask({
+    guid: `d-${idx + 1}`,
+    summary: `完成任务 ${idx + 1}`,
+    completed_at: String(localTs(2026, 12, 2, 8, idx * 5, 0)),
+    tasklists: [{ tasklist_guid: 'tl1', section_guid: 's1' }]
+  }));
+
+  const agenda = core.groupByAgenda(doneTasks, now, { completedLimit: 5 });
+  const doneGroup = agenda.find(g => g.id === 'done');
+  assert.equal(doneGroup.totalCount, 8);
+  assert.deepEqual(doneGroup.items.map(i => i.guid), ['d-8', 'd-7', 'd-6', 'd-5', 'd-4']);
+
+  const kanban = core.groupByKanbanUrgency(doneTasks, now, { completedLimit: 5 });
+  const doneCol = kanban.find(c => c.id === 'done');
+  assert.equal(doneCol.totalCount, 8);
+  assert.equal(doneCol.items.length, 5);
+
+  const secCols = core.groupByTasklistSections(doneTasks, 'tl1', [{ guid: 's1', name: '待办' }], { completedLimit: 5 });
+  const secDone = secCols.find(c => c.id === 'done');
+  assert.equal(secDone.totalCount, 8);
+  assert.equal(secDone.items.length, 5);
+
+  assert.equal(core.formatShortDue('2026-12-02', now), '今天');
+  assert.equal(core.formatShortDue('2026-12-03', now), '明天');
+  assert.equal(core.formatShortDue('2026-12-10', now), '12-10');
+  assert.equal(core.formatShortDue('2027-01-05', now), '27-01-05');
+});

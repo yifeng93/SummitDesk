@@ -102,7 +102,35 @@ function createFeishuTasksCore() {
     return a.summary.localeCompare(b.summary, 'zh-CN');
   }
 
-  function groupByKanbanUrgency(tasks, now = new Date()) {
+  function compareDoneTasks(a, b) {
+    const aDone = a.completedAtMs || 0;
+    const bDone = b.completedAtMs || 0;
+    if (aDone !== bDone) return bDone - aDone;
+    return a.summary.localeCompare(b.summary, 'zh-CN');
+  }
+
+  function finalizeDoneBucket(bucket, completedLimit = 5) {
+    bucket.items.sort(compareDoneTasks);
+    bucket.totalCount = bucket.items.length;
+    const cap = Number(completedLimit);
+    if (Number.isFinite(cap) && cap > 0 && bucket.items.length > cap) {
+      bucket.items = bucket.items.slice(0, cap);
+    }
+  }
+
+  function formatShortDue(dueDay, now = new Date()) {
+    if (!dueDay) return '设日期';
+    const nowDate = now instanceof Date ? now : new Date(now);
+    const todayDay = toLocalDayStr(nowDate);
+    if (dueDay === todayDay) return '今天';
+    if (dueDay === addDaysLocal(nowDate, 1)) return '明天';
+    if (dueDay === addDaysLocal(nowDate, -1)) return '昨天';
+    const curYear = String(nowDate.getFullYear());
+    if (dueDay.startsWith(curYear + '-')) return dueDay.slice(5);
+    return dueDay.slice(2);
+  }
+
+  function groupByKanbanUrgency(tasks, now = new Date(), { completedLimit = 5 } = {}) {
     const columns = [
       { id: 'overdue', title: '已逾期', items: [] },
       { id: 'today', title: '今天', items: [] },
@@ -116,11 +144,17 @@ function createFeishuTasksCore() {
       if (bucket === 'unplanned') map.later.items.push(task);
       else map[bucket].items.push(task);
     }
-    for (const col of columns) col.items.sort(compareTasks);
+    for (const col of columns) {
+      if (col.id === 'done') finalizeDoneBucket(col, completedLimit);
+      else {
+        col.items.sort(compareTasks);
+        col.totalCount = col.items.length;
+      }
+    }
     return columns;
   }
 
-  function groupByTasklistSections(tasks, tasklistGuid, sections = []) {
+  function groupByTasklistSections(tasks, tasklistGuid, sections = [], { completedLimit = 5 } = {}) {
     const columns = [];
     const byId = new Map();
     for (const sec of Array.isArray(sections) ? sections : []) {
@@ -145,11 +179,17 @@ function createFeishuTasksCore() {
         unsectioned.items.push(task);
       }
     }
-    for (const col of columns) col.items.sort(compareTasks);
+    for (const col of columns) {
+      if (col.id === 'done') finalizeDoneBucket(col, completedLimit);
+      else {
+        col.items.sort(compareTasks);
+        col.totalCount = col.items.length;
+      }
+    }
     return columns;
   }
 
-  function groupByAgenda(tasks, now = new Date()) {
+  function groupByAgenda(tasks, now = new Date(), { completedLimit = 5 } = {}) {
     const groups = [
       { id: 'overdue', title: '已逾期', items: [] },
       { id: 'today', title: '今天', items: [] },
@@ -163,7 +203,13 @@ function createFeishuTasksCore() {
       const bucket = classifyTask(task, now);
       map[bucket].items.push(task);
     }
-    for (const g of groups) g.items.sort(compareTasks);
+    for (const g of groups) {
+      if (g.id === 'done') finalizeDoneBucket(g, completedLimit);
+      else {
+        g.items.sort(compareTasks);
+        g.totalCount = g.items.length;
+      }
+    }
     return groups;
   }
 
@@ -192,6 +238,7 @@ function createFeishuTasksCore() {
     groupByKanbanUrgency,
     groupByTasklistSections,
     groupByAgenda,
+    formatShortDue,
     formatDuePayload
   };
 }

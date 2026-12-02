@@ -15,14 +15,24 @@ test('manifest.json sets summit-desk desktop-only identity', () => {
   assert.equal(manifest.isDesktopOnly, true);
 });
 
-test('defaults.json defines single 日常工作台 dashboard with 5 SummitDesk cards', () => {
+test('defaults.json defines slim 日常工作台 (4 cards) + 审批中心 (1 card) without new-note/toolbar bloat', () => {
   const defaults = JSON.parse(fs.readFileSync(path.join(root, 'resources/defaults.json'), 'utf8'));
   assert.equal(defaults.lastSeenVersion, '0.1.0');
-  assert.equal(defaults.dashboards.length, 1);
+  assert.equal(defaults.showNewNoteButton, false);
+  assert.deepEqual(defaults.homeToolbarActions, []);
+  assert.deepEqual(defaults.mobileActionButtons, []);
+  assert.equal(defaults.dashboards.length, 2);
   assert.equal(defaults.dashboards[0].name, '日常工作台');
   assert.deepEqual(
     defaults.dashboards[0].cards.map(c => c.kind),
-    ['clock', 'feishu-calendar', 'bookmarks', 'recent', 'feishu-tasks']
+    ['clock', 'feishu-calendar', 'recent', 'feishu-tasks']
+  );
+  assert.equal(defaults.dashboards[0].cards[3].feishuTasks.viewMode, 'agenda');
+  assert.equal(defaults.dashboards[0].cards[3].fh, 640);
+  assert.equal(defaults.dashboards[1].name, '审批中心');
+  assert.deepEqual(
+    defaults.dashboards[1].cards.map(c => c.kind),
+    ['wiki-approval']
   );
 });
 

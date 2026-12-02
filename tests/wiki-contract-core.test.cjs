@@ -12,12 +12,14 @@ const {
 const core = createWikiContractCore();
 
 test('constants and isExcludedPath match Wiki contract rules', () => {
-  assert.deepEqual(WIKI_EXCLUDED_DIRS, ['_收件箱', '_wiki', '.obsidian']);
+  assert.deepEqual(WIKI_EXCLUDED_DIRS, ['_收件箱', '_待审批', '_原始归档', '_wiki', '.obsidian']);
   assert.deepEqual(PROJECT_STATUS_ORDER, ['进行中', '筹备中', '暂停', '已归档']);
   assert.deepEqual(KNOWLEDGE_TYPES, ['object', 'case', 'topic', 'decision', 'log', 'thought']);
   assert.deepEqual(VALIDITY_STATES, ['current', 'superseded', 'invalid']);
 
   assert.equal(core.isExcludedPath('_收件箱/草稿.md'), true);
+  assert.equal(core.isExcludedPath('_待审批/prop-1.json'), true);
+  assert.equal(core.isExcludedPath('_原始归档/raw.txt'), true);
   assert.equal(core.isExcludedPath('_wiki/CONVENTIONS.md'), true);
   assert.equal(core.isExcludedPath('.obsidian/plugins/summit-desk/data.json'), true);
   assert.equal(core.isExcludedPath('社群部门/_收件箱/待审.md'), true);
@@ -122,4 +124,41 @@ test('template generators and idempotent appendBacklinkToOverview produce valid 
   });
   assert.match(note, /type:\s*decision/);
   assert.match(note, /validity:\s*current/);
+});
+
+test('collectDepartmentProjects detects project attachments, unlinkedAttachments, and appendAttachmentsToOverview', () => {
+  const files = [
+    {
+      path: '社群/沙龙/_项目总览.md',
+      basename: '_项目总览',
+      extension: 'md',
+      stat: { mtime: 200 },
+      links: [{ link: '海报.png' }],
+      frontmatter: { type: 'project_overview', project: '沙龙', status: '进行中' }
+    },
+    { path: '社群/沙龙/附件/海报.png', name: '海报.png', basename: '海报', extension: 'png', stat: { mtime: 210 } },
+    { path: '社群/沙龙/附件/报价.pdf', name: '报价.pdf', basename: '报价', extension: 'pdf', stat: { mtime: 220 } },
+    { path: '社群/沙龙/附件/现场.jpg', name: '现场.jpg', basename: '现场', extension: 'jpg', stat: { mtime: 230 } },
+    { path: '社群/沙龙/附件/备注.txt', name: '备注.txt', basename: '备注', extension: 'txt', stat: { mtime: 240 } },
+    { path: '社群/沙龙/附件/ignore.bin', name: 'ignore.bin', basename: 'ignore', extension: 'bin', stat: { mtime: 250 } }
+  ];
+
+  const projects = core.collectDepartmentProjects(files, '社群', 'default');
+  assert.equal(projects.length, 1);
+  assert.equal(projects[0].attachmentCount, 4);
+  assert.deepEqual(projects[0].attachments.map(a => a.name), ['备注.txt', '现场.jpg', '报价.pdf', '海报.png']);
+  assert.deepEqual(projects[0].unlinkedAttachments.map(a => a.name), ['备注.txt', '现场.jpg', '报价.pdf']);
+
+  const overview = core.buildProjectOverviewMarkdown({ department: '社群', project: '沙龙' });
+  const updated = core.appendAttachmentsToOverview(overview, projects[0].unlinkedAttachments);
+  assert.match(updated, /## 项目附件/);
+  assert.match(updated, /- \[\[报价\.pdf\]\]/);
+  assert.match(updated, /- \[\[现场\.jpg\]\]/);
+  assert.match(updated, /- \[\[备注\.txt\]\]/);
+  assert.equal(core.appendAttachmentsToOverview(updated, projects[0].unlinkedAttachments), updated);
+
+  const claude = core.buildClaudeMd();
+  assert.match(claude, /_待审批\//);
+  assert.match(claude, /_原始归档\//);
+  assert.match(claude, /处理新信息/);
 });

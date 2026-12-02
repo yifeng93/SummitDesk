@@ -107,12 +107,15 @@ function makeHarness(initialFiles = {}) {
   };
 }
 
-test('initWikiContract creates contract files/folders without overwriting existing ones', async () => {
+test('initWikiContract creates contract files/folders including _待审批, _原始归档, and _wiki/log.md without overwriting existing ones', async () => {
   const h = makeHarness({ 'CLAUDE.md': '# User custom CLAUDE.md' });
   const res = await h.service.initWikiContract();
 
   assert.deepEqual(Array.from(res.skipped), ['CLAUDE.md']);
   assert.ok(res.created.includes('_wiki/CONVENTIONS.md'));
+  assert.ok(res.created.includes('_wiki/log.md'));
+  assert.ok(res.created.includes('_待审批'));
+  assert.ok(res.created.includes('_原始归档'));
   assert.ok(res.created.includes('工作日志'));
   assert.ok(res.created.includes('_收件箱'));
   assert.equal(h.files.get('CLAUDE.md').content, '# User custom CLAUDE.md');

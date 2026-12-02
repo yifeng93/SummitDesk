@@ -23,7 +23,8 @@
 ├── scripts/
 │   ├── build-runtime.cjs           # 拼接 src/*.js -> main.js 与 styles.css
 │   ├── verify-release.cjs          # 清单、安全规则与 CSS 作用域校验
-│   └── install-to-vault.cjs        # 部署三件套到指定 Obsidian 库（不覆盖 data.json）
+│   ├── install-to-vault.cjs        # 部署三件套到指定 Obsidian 库（不覆盖 data.json）
+│   └── seed-sample-vault.cjs       # 生成三部门合成样本库（含附件、收件箱、待审批与预装插件）
 ├── src/
 │   ├── home-base.js                # 精简 Hearth/Carrot 多仪表盘与网格底座
 │   ├── summit-brand-and-slim.js    # SummitDesk 品牌、卡片裁剪与无示例首启
@@ -32,6 +33,7 @@
 │   ├── feishu-api.js               # Calendar v4 & Task v2 客户端（含 UNCERTAIN_WRITE）
 │   ├── feishu-tasks-core.js / feishu-tasks-card.js / feishu-calendar-card.js
 │   ├── wiki-contract-core.js / wiki-scaffold.js
+│   ├── wiki-approval-core.js / wiki-approval-card.js  # Claudian 收件箱 -> _待审批/*.json Diff 审批中心
 │   ├── dept-projects-card.js / dept-recent-card.js
 │   ├── summit-settings.js          # 飞书集成与知识库契约设置页
 │   └── styles/
@@ -58,6 +60,9 @@ node --test tests/*.test.cjs
 node scripts/install-to-vault.cjs --vault "/path/to/your/ObsidianVault"
 # 或使用软链方便热重载调试：
 node scripts/install-to-vault.cjs --vault "/path/to/your/ObsidianVault" --symlink
+
+# 4. 在桌面生成三部门合成样本库（含预装插件与 5 个预设仪表盘）
+node scripts/seed-sample-vault.cjs --target "$HOME/Desktop/SummitDesk-Sample-Vault" --install-plugin --force
 ```
 
 ---

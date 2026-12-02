@@ -341,6 +341,57 @@ test('feishu-tasks selecting tasklist handles real Feishu task_summary items (no
   assert.match(s1Col.textContent, /接口联调/, 'task_summary without raw.tasklists must appear in its section column');
 });
 
+test('feishu-tasks defaults to compact agenda, shows only latest 5 done tasks, and renders single-line compact due badges', async () => {
+  const { document, registered } = loadCardModule('src/feishu-tasks-card.js');
+  const { def } = registered.get('feishu-tasks');
+
+  const nowMs = Date.now();
+  const doneList = Array.from({ length: 7 }, (_, i) => ({
+    guid: `done-${i + 1}`,
+    summary: `历史完成项 ${i + 1}`,
+    completed_at: String(nowMs - (7 - i) * 60_000),
+    due: { timestamp: String(nowMs), is_all_day: true },
+    tasklists: []
+  }));
+
+  const ctx = {
+    app: { setting: { open() {}, openTabById() {} }, loadLocalStorage: () => null, saveLocalStorage() {} },
+    plugin: {
+      manifest: { id: 'summit-desk' },
+      feishuServices: {
+        store: { isAuthorized: () => true, load: () => ({ user: { name: '张三', openId: 'ou_self' } }) },
+        api: {
+          listMyTasks: async () => [
+            { guid: 'open-1', summary: '待处理方案', completed_at: '0', due: { timestamp: String(nowMs + 86_400_000), is_all_day: true }, tasklists: [] },
+            ...doneList
+          ],
+          listTasklists: async () => [],
+          listTasklistSections: async () => [],
+          listTasklistTasks: async () => [],
+          createTask: async () => ({}),
+          updateTask: async () => ({}),
+          moveTaskToSection: async () => {}
+        },
+        refreshState: { lastFeishuSyncAt: 0 }
+      }
+    }
+  };
+
+  const container = document.body.createDiv();
+  const built = def.templates[0].build();
+  assert.equal(built.feishuTasks.viewMode, 'agenda');
+  await def.render(ctx, built, container, { registerDomEvent() {} });
+
+  assert.ok(container.querySelector('.sd-agenda-list'), 'default view should be agenda');
+  assert.ok(container.querySelector('.sd-task-row-compact'), 'tasks should use compact single-line rows');
+  assert.ok(container.querySelector('.sd-due-badge-compact'), 'due badge should use compact inline class');
+  const doneItems = container.querySelectorAll('.sd-task-item.is-done');
+  assert.equal(doneItems.length, 5, 'only latest 5 completed tasks should render');
+  assert.doesNotMatch(container.textContent, /历史完成项 1\b/);
+  assert.match(container.textContent, /历史完成项 7/);
+  assert.match(container.textContent, /5\/7/);
+});
+
 test('workbench-polish throttles Feishu cards within 60s on focus and refreshes after >= 60s without setInterval', () => {
   const source = fs.readFileSync(path.join(root, 'src/workbench-polish.js'), 'utf8');
   let now = 1_000_000;

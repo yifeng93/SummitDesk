@@ -52,7 +52,7 @@ function createWikiScaffoldService(plugin) {
   async function initWikiContract() {
     const created = [];
     const skipped = [];
-    for (const dir of ['_wiki', '工作日志', '_收件箱']) {
+    for (const dir of ['_wiki', '工作日志', '_收件箱', '_待审批', '_原始归档']) {
       if (await plugin.app.vault.adapter.exists(dir)) {
         skipped.push(dir);
       } else {
@@ -61,6 +61,7 @@ function createWikiScaffoldService(plugin) {
       }
     }
     await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
+    await ensureFile('_wiki/log.md', core.buildInitialLogMarkdown(), created, skipped);
     await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
     return { created, skipped };
   }

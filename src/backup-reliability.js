@@ -50,7 +50,7 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
     expect(value[key], 'number', `${path}.${key}`);
     if (!Number.isFinite(value[key]) || value[key] < min || value[key] > max) fail(`${path}.${key} 超出可用范围`);
   }
-  const configObjects = ['reading','clock','tasks','calendar','schedule','stats','savedSearch','heatmap','calculator','rss','slideshow','jira','dataview','datacore','git','leafView','secondView','weather','pet','templater','feishuCalendar','feishuTasks','deptProjects','deptRecent'];
+  const configObjects = ['reading','clock','tasks','calendar','schedule','stats','savedSearch','heatmap','calculator','rss','slideshow','jira','dataview','datacore','git','leafView','secondView','weather','pet','templater','feishuCalendar','feishuTasks','deptProjects','deptRecent','wikiApproval'];
   function validateConfig(card, path) {
     for (const key of configObjects) if (own(card, key)) expect(card[key], 'object', `${path}.${key}`);
     for (const key of ['links','commands']) if (own(card, key)) {
@@ -82,12 +82,13 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
     }
     if (card.pet) fields(card.pet, {species:'string',name:'string'}, `${path}.pet`);
     if (card.feishuCalendar) fields(card.feishuCalendar, {view:'string'}, `${path}.feishuCalendar`);
-    if (card.feishuTasks) fields(card.feishuTasks, {viewMode:'string',focus:'string',tasklistGuid:'string'}, `${path}.feishuTasks`);
+    if (card.feishuTasks) fields(card.feishuTasks, {viewMode:'string',focus:'string',tasklistGuid:'string',completedLimit:'number'}, `${path}.feishuTasks`);
     if (card.deptProjects) fields(card.deptProjects, {departmentFolder:'string',viewMode:'string',sortBy:'string',showArchived:'boolean'}, `${path}.deptProjects`);
     if (card.deptRecent) {
       fields(card.deptRecent, {departmentFolder:'string',includeOverviews:'boolean',includeInactive:'boolean'}, `${path}.deptRecent`);
       numeric(card.deptRecent, 'count', `${path}.deptRecent`, 1, 200);
     }
+    if (card.wikiApproval) fields(card.wikiApproval, {inboxFolder:'string',stagingFolder:'string'}, `${path}.wikiApproval`);
   }
   function card(value, index = 0, path = `卡片 ${index + 1}`) {
     expect(value, 'object', path);

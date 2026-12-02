@@ -86,7 +86,10 @@ function makeEnv(files) {
   const re = { Modal, Setting, Notice: class {}, setIcon(el, name) { el.setAttribute('data-icon', name); } };
   const app = {
     vault: {
-      getMarkdownFiles: () => files
+      getMarkdownFiles: () => files.filter(f => f.extension === 'md'),
+      getFiles: () => files,
+      read: async (f) => f.content || '',
+      modify: async (f, text) => { f.content = text; }
     },
     metadataCache: {
       getFileCache: (f) => f?.cache || {}
@@ -273,4 +276,33 @@ test('dept-recent hides overviews & inactive notes by default, reveals inactive 
   def.cloneConfig?.(card, clonedRecent);
   assert.ok(clonedRecent.deptRecent);
   assert.notEqual(clonedRecent.deptRecent, card.deptRecent);
+});
+
+test('dept-projects lists project attachments and syncs unlinked attachments into _项目总览.md', async () => {
+  const overviewFile = {
+    path: '后勤/场地/_项目总览.md',
+    basename: '_项目总览',
+    extension: 'md',
+    stat: { mtime: 200 },
+    content: '---\ntype: project_overview\nproject: "场地"\nstatus: 进行中\n---\n\n## 项目附件\n\n',
+    cache: { frontmatter: { type: 'project_overview', project: '场地', status: '进行中' }, links: [] }
+  };
+  const pdfFile = { path: '后勤/场地/附件/报价单.pdf', name: '报价单.pdf', basename: '报价单', extension: 'pdf', stat: { mtime: 210 } };
+  const jpgFile = { path: '后勤/场地/附件/现场图.jpg', name: '现场图.jpg', basename: '现场图', extension: 'jpg', stat: { mtime: 220 } };
+
+  const env = makeEnv([overviewFile, pdfFile, jpgFile]);
+  const { def } = env.registered.get('dept-projects');
+  const container = env.document.body.createDiv();
+  const card = { kind: 'dept-projects', deptProjects: { departmentFolder: '后勤', viewMode: 'cards', sortBy: 'default', showArchived: false } };
+
+  await def.render(env.ctx, card, container);
+  assert.match(container.textContent, /2 个附件/);
+  const syncBtn = container.querySelector('.sd-sync-attachments-btn');
+  assert.ok(syncBtn, 'expected 1-click sync attachments button');
+  assert.match(syncBtn.textContent, /同步 2 个未关联附件/);
+
+  syncBtn.click();
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(overviewFile.content, /- \[\[报价单\.pdf\]\]/);
+  assert.match(overviewFile.content, /- \[\[现场图\.jpg\]\]/);
 });

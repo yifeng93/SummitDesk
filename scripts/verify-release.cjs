@@ -65,7 +65,8 @@ assert.doesNotMatch(
 
 const defaults = JSON.parse(read('resources/defaults.json'));
 assert.equal(defaults.lastSeenVersion, manifest.version);
-assert.equal(defaults.dashboards.length, 1);
-assert.equal(defaults.dashboards[0].cards.length, 5);
+assert.equal(defaults.dashboards.length, 2);
+assert.equal(defaults.dashboards[0].cards.length, 4);
+assert.equal(defaults.dashboards[1].cards.length, 1);
 
 console.log(`SummitDesk release ${manifest.version}: main.js, styles.css, manifest.json verified.`);

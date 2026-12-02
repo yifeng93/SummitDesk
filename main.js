@@ -483,7 +483,7 @@ var ql=30;function SD(e,n){return{lat:e,lon:n,tempUnit:"c",windUnit:"kmh",precip
 `)){let r=uT.exec(o);if(r){t.set(r[1],r[2]);continue}let s=cT.exec(o);s?(a={version:(s[1]??s[2]).trim(),date:(s[3]??"").trim(),body:[]},n.push(a)):a&&a.body.push(o)}return n.map(o=>({version:o.version,date:o.date,url:t.get(o.version)??"",markdown:fT(o.body.join(`
 `))}))}function ef(e){return e.split("-")[0].split(".").map(n=>parseInt(n,10)||0)}function nf(e,n){let t=ef(e),a=ef(n),o=Math.max(t.length,a.length);for(let r=0;r<o;r++){let s=t[r]??0,i=a[r]??0;if(s!==i)return s>i}return!1}var jl=[];function gT(e){return jl.filter(n=>nf(n.version,e))}var go=class extends Qt.Modal{constructor(t,a){super(t);this.renderComponent=new Qt.Component;this.entries=a}onOpen(){let{contentEl:t,modalEl:a}=this;a.addClass("hearth-whatsnew-modal"),this.titleEl.setText(d().whatsNew.title),t.createEl("p",{cls:"hearth-whatsnew-intro",text:d().whatsNew.intro});let o=t.createDiv({cls:"hearth-whatsnew-body"});this.renderComponent.load();for(let r of this.entries)this.renderEntry(o,r);t.createEl("p",{cls:"hearth-whatsnew-footer",text:d().whatsNew.footer}),new Qt.Setting(t).addButton(r=>r.setButtonText(d().whatsNew.close).setCta().onClick(()=>this.close()))}renderEntry(t,a){let o=t.createDiv({cls:"hearth-whatsnew-release"}),r=o.createDiv({cls:"hearth-whatsnew-release-header"}),s=r.createEl("h2",{cls:"hearth-whatsnew-version"});a.url?s.createEl("a",{text:a.version,href:a.url,cls:"hearth-whatsnew-version-link",attr:{rel:"noopener"}}):s.setText(a.version),a.date&&r.createSpan({cls:"hearth-whatsnew-date",text:a.date});let i=o.createDiv({cls:"hearth-whatsnew-release-body"});Qt.MarkdownRenderer.render(this.app,a.markdown,i,"",this.renderComponent)}onClose(){this.renderComponent.unload(),this.contentEl.empty()}};async function af(e){let n=e.manifest.version,t=e.settings.lastSeenVersion;if(t===n)return;let a=gT(t);e.settings.lastSeenVersion=n,await e.saveData(e.settings),!(e.isFirstRun||a.length===0)&&new go(e.app,a).open()}var bT="obsidian-kanban",yT=6;function Xt(e,n){try{return e.plugins?.enabledPlugins?.has(n)===!0}catch{return!1}}function Kl(e,n){try{return e.internalPlugins?.getPluginById(n)?.enabled===!0}catch{return!1}}function Tt(e,n,t){try{let o=e.plugins?.manifests?.[n]?.name;return typeof o=="string"&&o.trim()?o:t}catch{return t}}function of(e,n){try{return e.vault.getFiles().find(n)??null}catch{return null}}var wT="kanban-plugin";function kT(e){return of(e,t=>{if(t.extension!=="md")return!1;let a=e.metadataCache.getFileCache(t)?.frontmatter;return!!a&&wT in a})?.path??null}function Jl(e){let n=[],t=Xt(e,bt);t&&n.push({id:"tasknotes",name:Tt(e,bt,"TaskNotes"),recommended:!0});let a=kT(e);a&&!t&&n.push({id:"kanban",name:Tt(e,bT,"Kanban"),recommended:!1}),Xt(e,zt)&&n.push({id:"dataview",name:Tt(e,zt,"Dataview"),recommended:!1}),Xt(e,Yt)&&n.push({id:"datacore",name:Tt(e,Yt,"Datacore"),recommended:!1});let o=Xt(e,Ot)?vT(e):[];o.length>0&&n.push({id:"templater",name:Tt(e,Ot,"Templater"),recommended:!1}),Xt(e,jt)&&n.push({id:"git",name:Tt(e,jt,"Git"),recommended:!1}),Xt(e,Lt)&&n.push({id:"omnisearch",name:Tt(e,Lt,"Omnisearch"),recommended:!0});let r=Xt(e,tn),s=Xt(e,Nt);(r||s)&&n.push({id:"fileIcons",name:r?Tt(e,tn,"Iconic"):Tt(e,Nt,"Iconize"),recommended:!0});let i=Kl(e,"bases")?of(e,l=>l.extension==="base")?.path??null:null;return i&&n.push({id:"bases",name:"Bases",recommended:!1}),Kl(e,"daily-notes")&&n.push({id:"dailyNotes",name:"Daily notes",recommended:!0}),Kl(e,"bookmarks")&&n.push({id:"bookmarks",name:"Bookmarks",recommended:!1}),{vaultName:CT(e),integrations:n,taskNotes:t?za(e):null,basePath:i,kanbanPath:a,templaterTemplates:o}}function vT(e){try{return ru(e).slice(0,yT).map(n=>n.path)}catch{return[]}}function CT(e){try{return e.vault.getName()||""}catch{return""}}function ms(e){let n=e.statuses.filter(t=>t.isCompleted).map(t=>t.value);return{statusField:e.fields.status,dueField:e.fields.due,priorityField:e.fields.priority,doneValue:n[0]??"done",doneStatuses:n}}var Ql=["daily","tasks","planning","browsing","capture","insights","reading","ambience"],Xl={daily:"sun",tasks:"list-todo",planning:"calendar-range",browsing:"compass",capture:"zap",insights:"bar-chart-3",reading:"rss",ambience:"sparkles"},Zl=["glass","solid","minimal"],lf={glass:{cardOpacity:.5,cardBlur:7,cardRadius:14,cardBorderWidth:1},solid:{cardOpacity:1,cardBlur:0,cardRadius:12,cardBorderWidth:1},minimal:{cardOpacity:0,cardBlur:0,cardRadius:8,cardBorderWidth:0}},ed=["default","weather","color","none"],rf={default:{opacity:.35,blur:2},weather:{opacity:.6,blur:0},color:{opacity:1,blur:0},none:{opacity:.35,blur:2}};function td(e,n){let t=o=>n.integrations.some(r=>r.id===o),a=["daily","browsing"];return(t("tasknotes")||t("kanban"))&&a.push("tasks"),{title:n.vaultName||e.title,showTitle:!0,logo:"",themeColorTarget:"none",surface:"glass",compact:!1,background:"default",backgroundColor:"#1e1b2e",skyValue:"",backgroundLayout:"full",purposes:a,integrations:n.integrations.filter(o=>o.recommended).map(o=>o.id),openOnStartup:!0,replaceNewTabs:!0,focusSearchOnOpen:!1,showSearch:!0,openIn:"tab",target:"replace",dashboardName:"Home"}}function ke(e,n){return e.integrations.includes(n)}function it(e,n){return e.purposes.includes(n)}var DT=12;function bo(e,n,t=NT){let a=[],o=(s,i,l)=>{a.some(c=>c.id===s)||a.push({id:s,reason:i,card:l})};o("clock","always",{kind:"clock",title:"",x:-1,y:-1,w:12,h:2}),(it(e,"daily")||ke(e,"dailyNotes"))&&o("daily",it(e,"daily")?"daily":"dailyNotes",{kind:"daily",title:"Today",x:-1,y:-1,w:6,h:5}),(it(e,"tasks")||ke(e,"tasknotes")||ke(e,"kanban"))&&o("tasks",ST(e),{kind:"tasks",title:"Tasks",x:-1,y:-1,w:6,h:5,tasks:xT(e,n)}),it(e,"planning")?o("schedule","planning",{kind:"schedule",title:"Calendar",x:-1,y:-1,w:8,h:6,schedule:ke(e,"tasknotes")?{taskNotes:{enabled:!0}}:{}}):it(e,"daily")&&o("calendar","daily",{kind:"calendar",title:"Calendar",x:-1,y:-1,w:4,h:4}),it(e,"browsing")&&(o("recent","browsing",{kind:"recent",title:"Recent",count:8,x:-1,y:-1,w:4,h:4}),o("favorites","browsing",{kind:"favorites",title:"Favorites",x:-1,y:-1,w:4,h:3})),ke(e,"bookmarks")&&o("bookmarks","bookmarks",{kind:"bookmarks",title:"Bookmarks",x:-1,y:-1,w:4,h:3}),it(e,"capture")&&(o("links","capture",{kind:"links",title:"Links",links:[],x:-1,y:-1,w:6,h:2}),o("commands","capture",{kind:"commands",title:"Commands",commands:[],x:-1,y:-1,w:6,h:2})),it(e,"insights")&&(o("stats","insights",{kind:"stats",title:"Vault",x:-1,y:-1,w:4,h:2}),o("heatmap","insights",{kind:"heatmap",title:"Activity",heatmap:{},x:-1,y:-1,w:8,h:3})),it(e,"reading")&&o("rss","reading",{kind:"rss",title:"Reading",rss:{sources:[]},x:-1,y:-1,w:4,h:5}),it(e,"ambience")&&(o("weather","ambience",{kind:"weather",title:"Weather",weather:{},x:-1,y:-1,w:4,h:3}),o("pet","ambience",{kind:"pet",title:"Pet",pet:{},x:-1,y:-1,w:3,h:4})),ke(e,"dataview")&&o("dataview","dataview",{kind:"dataview",title:"Dataview",dataview:{query:`LIST
 SORT file.mtime DESC
-LIMIT 10`,language:"dql"},x:-1,y:-1,w:4,h:4}),ke(e,"datacore")&&o("datacore","datacore",{kind:"datacore",title:"Datacore",datacore:{},x:-1,y:-1,w:4,h:4}),ke(e,"templater")&&n.templaterTemplates.length>0&&o("templater","templater",{kind:"templater",title:"New note",templater:{items:n.templaterTemplates.map(TT)},x:-1,y:-1,w:6,h:2}),ke(e,"git")&&o("git","git",{kind:"git",title:"Git",git:{},x:-1,y:-1,w:4,h:4}),ke(e,"bases")&&n.basePath&&o("base","bases",{kind:"embed",title:ET(n.basePath),target:n.basePath,x:-1,y:-1,w:6,h:5});let r=a.map((s,i)=>({...s.card,id:t(i)}));return hs(r,DT),a.map((s,i)=>({id:s.id,reason:s.reason,card:r[i]}))}function TT(e,n){return{id:`templater-${n}`,label:Bt(e),icon:"file-plus-2",template:e}}function ST(e){return ke(e,"tasknotes")?"tasknotes":ke(e,"kanban")?"kanban":"tasks"}function xT(e,n){if(ke(e,"tasknotes")&&n.taskNotes){let t=ms(n.taskNotes);return{source:"tasknotes",...t.doneStatuses.length?{taskNotesDoneStatuses:t.doneStatuses}:{}}}return ke(e,"kanban")&&n.kanbanPath?{source:"kanban",kanbanFile:n.kanbanPath,layout:"kanban"}:{}}function ET(e){return(e.split("/").pop()??e).replace(/\.base$/i,"")||"Base"}function NT(e){return`card-${Date.now().toString(36)}-${e}-${Math.floor(Math.random()*1e4)}`}function nd(e,n,t,a=bo(n,t)){MT(e,n),LT(e,n),AT(e,n),HT(e,n,t);let o=a.map(s=>s.card),r=FT(e,n,o);return e.setupStatus="done",r}function MT(e,n){e.title=n.title.trim()||e.title,e.showTitle=n.showTitle,e.logo=n.logo.trim(),e.themeColorTarget=n.themeColorTarget,e.showSearch=n.showSearch}function LT(e,n){let t=lf[n.surface];e.cardOpacity=t.cardOpacity,e.cardBlur=t.cardBlur,e.cardRadius=t.cardRadius,e.cardBorderWidth=t.cardBorderWidth,e.compact=n.compact;let a=rf[n.background];switch(e.backgroundOpacity=a.opacity,e.backgroundBlur=a.blur,e.backgroundLayout=n.backgroundLayout,n.background){case"default":e.backgroundKind="default",e.backgroundValue="";break;case"color":e.backgroundKind="color",e.backgroundValue=n.backgroundColor;break;case"weather":if(n.skyValue)e.backgroundKind="weather",e.backgroundValue=n.skyValue;else{e.backgroundKind="default",e.backgroundValue="";let o=rf.default;e.backgroundOpacity=o.opacity,e.backgroundBlur=o.blur}break;case"none":e.backgroundKind="none",e.backgroundValue="";break}}function AT(e,n){e.openOnStartup=n.openOnStartup,e.replaceNewTabs=n.replaceNewTabs,e.focusSearchOnOpen=n.focusSearchOnOpen,e.openIn=n.openIn}function HT(e,n,t){if(ke(n,"omnisearch")&&(e.searchEngine="omnisearch"),ke(n,"fileIcons")&&(e.customFileIcons=!0),ke(n,"tasknotes")&&t.taskNotes){let a=ms(t.taskNotes);e.taskNotesStatusField=a.statusField,e.taskNotesDueField=a.dueField,e.taskNotesPriorityField=a.priorityField,e.taskNotesDoneValue=a.doneValue}}var IT=16;function df(e){return e.reduce((n,t)=>Math.max(n,t.y+t.h),0)}function FT(e,n,t){let a=df(t)>IT;if(n.target==="replace"){let r=e.dashboards.find(s=>s.id===e.activeDashboardId)??e.dashboards[0];if(r)return r.cards=t,n.dashboardName.trim()&&(r.name=n.dashboardName.trim()),a&&(r.fitToPage=!1),e.activeDashboardId=r.id,{dashboardId:r.id,cardCount:t.length,replaced:!0}}let o={id:At(),name:n.dashboardName.trim()||"Home",cards:t,...a?{fitToPage:!1}:{}};return e.dashboards.push(o),e.activeDashboardId=o.id,{dashboardId:o.id,cardCount:t.length,replaced:!1}}var sf=["card-clock","card-daily","card-calendar","card-recent","card-stats"];function ad(e){let n=e.dashboards.find(t=>t.id===e.activeDashboardId)??e.dashboards[0];return n?n.cards.length!==sf.length?!1:n.cards.every(t=>sf.includes(t.id)):!0}var ee=require("obsidian");var PT={welcome:"flame",vault:"book-open",look:"palette",purpose:"compass",integrations:"plug",behaviour:"settings-2",finish:"check"},RT=12,fs=class extends ee.Modal{constructor(t,a={}){super(t.app);this.stepIndex=0;this.finished=!1;this.placeSession={};this.plugin=t,this.options=a,this.detection=Jl(t.app),this.answers=td(t.settings,this.detection),this.answers.target=!a.forceNewDashboard&&ad(t.settings)?"replace":"new",this.answers.dashboardName=this.freeDashboardName()}freeDashboardName(){let t=d().setup.finish.defaultName,a=new Set(this.plugin.settings.dashboards.map(o=>o.name));if(!a.has(t))return t;for(let o=2;o<100;o++){let r=`${t} ${o}`;if(!a.has(r))return r}return t}onOpen(){this.modalEl.addClass("hearth-setup-modal"),this.renderWizard()}onClose(){!this.finished&&this.plugin.settings.setupStatus==="pending"&&(this.plugin.settings.setupStatus="skipped",this.plugin.saveData(this.plugin.settings)),this.contentEl.empty()}wizardSteps(){let t=["welcome","vault","look","purpose"];return this.detection.integrations.length>0&&t.push("integrations"),t.push("behaviour","finish"),t}currentStep(){let t=this.wizardSteps();return t[Math.min(this.stepIndex,t.length-1)]}renderWizard(){let{contentEl:t}=this;t.empty(),t.addClass("hearth-setup");let a=this.wizardSteps(),o=this.currentStep(),r=d().setup;this.renderRail(t,a,o);let s=t.createDiv("hearth-setup-head");s.createDiv({cls:"hearth-setup-title",text:r.stepTitles[o]}),s.createDiv({cls:"hearth-setup-subtitle",text:r.stepDescs[o]});let i=t.createDiv("hearth-setup-body");try{this.renderStepBody(i,o)}catch(l){console.error(`Carrot Home: the "${o}" setup step failed to render`,l),i.empty();let c=i.createDiv("hearth-settings-error");(0,ee.setIcon)(c.createSpan("hearth-settings-error-icon"),"alert-triangle");let u=c.createDiv("hearth-settings-error-text");u.createDiv({cls:"hearth-settings-error-title",text:d().settings.sectionError(r.stepTitles[o])}),u.createDiv({cls:"hearth-settings-error-hint",text:d().settings.sectionErrorHint})}this.renderFooter(t.createDiv("hearth-setup-foot"),a)}renderRail(t,a,o){let r=d().setup,s=t.createDiv("hearth-setup-rail"),i=a.indexOf(o);a.forEach((l,c)=>{let u=s.createDiv("hearth-setup-rail-step");if(u.toggleClass("is-active",c===i),u.toggleClass("is-done",c<i),(0,ee.setIcon)(u.createSpan("hearth-setup-rail-icon"),c<i?"check":PT[l]),u.createSpan({cls:"hearth-setup-rail-label",text:r.stepNames[l]}),c<i){let h=()=>{this.stepIndex=c,this.renderWizard()};$(u,h,r.stepNames[l]),u.addEventListener("click",h)}})}renderFooter(t,a){let o=d().setup,r=this.stepIndex>=a.length-1,s=t.createDiv("hearth-setup-foot-left");this.stepIndex===0&&s.createEl("button",{cls:"hearth-setup-skip",text:o.nav.skip}).addEventListener("click",()=>this.close());let i=t.createDiv("hearth-setup-foot-right");this.stepIndex>0&&i.createEl("button",{text:o.nav.back}).addEventListener("click",()=>{this.stepIndex=Math.max(0,this.stepIndex-1),this.renderWizard()}),i.createEl("button",{cls:"mod-cta",text:r?o.nav.finish:o.nav.next}).addEventListener("click",()=>{if(r){this.finishSetup();return}this.stepIndex=Math.min(a.length-1,this.stepIndex+1),this.renderWizard()})}renderStepBody(t,a){switch(a){case"welcome":this.renderWelcomeStep(t);break;case"vault":this.renderVaultStep(t);break;case"look":this.renderLookStep(t);break;case"purpose":this.renderPurposeStep(t);break;case"integrations":this.renderIntegrationsStep(t);break;case"behaviour":this.renderBehaviourStep(t);break;case"finish":this.renderFinishStep(t);break}}renderWelcomeStep(t){let a=d().setup.welcome;t.createEl("p",{cls:"hearth-setup-lead",text:a.lead});let o=t.createDiv("hearth-setup-bullets");for(let s of a.bullets){let i=o.createDiv("hearth-setup-bullet");(0,ee.setIcon)(i.createSpan("hearth-setup-bullet-icon"),s.icon);let l=i.createDiv("hearth-setup-bullet-text");l.createDiv({cls:"hearth-setup-bullet-title",text:s.title}),l.createDiv({cls:"hearth-setup-bullet-desc",text:s.desc})}let r=this.detection.integrations;t.createDiv({cls:"hearth-setup-note",text:r.length?a.detected(r.map(s=>s.name).join(", ")):a.detectedNone})}renderVaultStep(t){let a=d().setup.vault,o=this.answers;new ee.Setting(t).setName(a.title).setDesc(a.titleDesc).addText(r=>r.setPlaceholder(this.detection.vaultName||"Obsidian").setValue(o.title).onChange(s=>{o.title=s})),new ee.Setting(t).setName(a.showTitle).setDesc(a.showTitleDesc).addToggle(r=>r.setValue(o.showTitle).onChange(s=>{o.showTitle=s})),new ee.Setting(t).setName(a.logo).setDesc(a.logoDesc).addText(r=>r.setPlaceholder("\u{1F525}").setValue(o.logo).onChange(s=>{o.logo=s})),new ee.Setting(t).setName(a.themeColor).setDesc(a.themeColorDesc).addDropdown(r=>{let s=d().setup.vault.themeColorOptions;r.addOption("none",s.none),r.addOption("icon",s.icon),r.addOption("title",s.title),r.addOption("both",s.both),r.setValue(o.themeColorTarget).onChange(i=>{o.themeColorTarget=i})}),new ee.Setting(t).setName(a.showSearch).setDesc(a.showSearchDesc).addToggle(r=>r.setValue(o.showSearch).onChange(s=>{o.showSearch=s}))}renderLookStep(t){let a=d().setup.look,o=this.answers;if(t.createDiv({cls:"hearth-setup-grouplabel",text:a.surfaceHeading}),this.optionGrid(t,Zl,r=>({icon:d().setup.surfaces[r].icon,name:d().setup.surfaces[r].name,desc:d().setup.surfaces[r].desc,selected:o.surface===r}),r=>{o.surface=r,this.renderWizard()}),t.createDiv({cls:"hearth-setup-grouplabel",text:a.backgroundHeading}),this.optionGrid(t,ed,r=>({icon:d().setup.backgrounds[r].icon,name:d().setup.backgrounds[r].name,desc:d().setup.backgrounds[r].desc,selected:o.background===r}),r=>{o.background=r,this.renderWizard()}),o.background==="color"&&new ee.Setting(t).setName(a.color).setDesc(a.colorDesc).addColorPicker(r=>r.setValue(o.backgroundColor).onChange(s=>{o.backgroundColor=s})),o.background==="weather"){let r=qt(o.skyValue);t.createDiv({cls:"hearth-setup-note",text:a.weatherDesc}),na(t,{current:r,onChange:s=>{o.skyValue=s?ea(s):""},rerender:()=>this.renderWizard(),disabled:this.plugin.settings.disableExternalCalls,session:this.placeSession,suggestions:Gt(this.plugin.settings)})}o.background!=="none"&&new ee.Setting(t).setName(a.layout).setDesc(a.layoutDesc).addDropdown(r=>{r.addOption("full",a.layoutFull),r.addOption("banner",a.layoutBanner),r.setValue(o.backgroundLayout).onChange(s=>{o.backgroundLayout=s})}),new ee.Setting(t).setName(a.compact).setDesc(a.compactDesc).addToggle(r=>r.setValue(o.compact).onChange(s=>{o.compact=s}))}renderPurposeStep(t){let a=this.answers;this.optionGrid(t,Ql,r=>({icon:Xl[r],name:d().setup.purposes[r].name,desc:d().setup.purposes[r].desc,selected:a.purposes.includes(r)}),r=>{a.purposes=a.purposes.includes(r)?a.purposes.filter(s=>s!==r):[...a.purposes,r],this.renderWizard()},"is-multi");let o=bo(a,this.detection,r=>`preview-${r}`).length;t.createDiv({cls:"hearth-setup-note",text:d().setup.purpose.count(o)})}renderIntegrationsStep(t){let a=d().setup.integrations,o=this.answers;t.createDiv({cls:"hearth-setup-note",text:a.lead});for(let s of this.detection.integrations){let i=new ee.Setting(t).setName(s.name).setDesc(this.integrationEffect(s)).addToggle(l=>l.setValue(o.integrations.includes(s.id)).onChange(c=>{o.integrations=c?[...o.integrations,s.id]:o.integrations.filter(u=>u!==s.id),this.renderWizard()}));i.settingEl.addClass("hearth-setup-integration"),s.recommended&&i.nameEl.createSpan({cls:"hearth-setup-badge",text:a.recommended})}let r=this.detection.taskNotes;if(r&&o.integrations.includes("tasknotes")){let s=t.createDiv("hearth-setup-detected");s.createDiv({cls:"hearth-setup-detected-title",text:a.taskNotesTitle});let i=s.createDiv("hearth-setup-detected-list"),l=(u,h)=>{let p=i.createDiv("hearth-setup-detected-row");p.createSpan({cls:"hearth-setup-detected-key",text:u}),p.createSpan({cls:"hearth-setup-detected-value",text:h})};l(a.taskNotesStatus,r.fields.status),l(a.taskNotesDue,r.fields.due),l(a.taskNotesPriority,r.fields.priority);let c=r.statuses.filter(u=>u.isCompleted).map(u=>u.label);l(a.taskNotesDone,c.length?c.join(", "):a.taskNotesDoneNone)}}integrationEffect(t){return d().setup.integrations.effects[t.id]}renderBehaviourStep(t){let a=d().setup.behaviour,o=this.answers;new ee.Setting(t).setName(a.openOnStartup).setDesc(a.openOnStartupDesc).addToggle(r=>r.setValue(o.openOnStartup).onChange(s=>{o.openOnStartup=s})),new ee.Setting(t).setName(a.replaceNewTabs).setDesc(a.replaceNewTabsDesc).addToggle(r=>r.setValue(o.replaceNewTabs).onChange(s=>{o.replaceNewTabs=s})),new ee.Setting(t).setName(a.focusSearch).setDesc(a.focusSearchDesc).addToggle(r=>r.setValue(o.focusSearchOnOpen).onChange(s=>{o.focusSearchOnOpen=s})),new ee.Setting(t).setName(a.openIn).setDesc(a.openInDesc).addDropdown(r=>{let s=d().settings.behaviour.openInModes;for(let i of et)r.addOption(i,s[i]);r.setValue(o.openIn).onChange(i=>{o.openIn=i})})}renderFinishStep(t){let a=d().setup.finish,o=this.answers,r=bo(o,this.detection,s=>`preview-${s}`);if(this.renderCustomizeCallout(t),r.length===0)t.createDiv({cls:"hearth-setup-note",text:a.empty});else{this.renderBoardPreview(t,r);let s=t.createDiv("hearth-setup-plan");for(let i of r){let l=s.createDiv("hearth-setup-plan-row");l.createSpan({cls:"hearth-setup-plan-name",text:cf(i)}),l.createSpan({cls:"hearth-setup-plan-why",text:OT(i)})}}this.options.forceNewDashboard?t.createDiv({cls:"hearth-setup-note is-safe",text:a.targetForcedNew}):new ee.Setting(t).setName(a.target).setDesc(a.targetDesc).addDropdown(s=>{s.addOption("replace",a.targetReplace),s.addOption("new",a.targetNew),s.setValue(o.target).onChange(i=>{o.target=i})}),new ee.Setting(t).setName(a.name).setDesc(a.nameDesc).addText(s=>s.setPlaceholder("Home").setValue(o.dashboardName).onChange(i=>{o.dashboardName=i}))}renderCustomizeCallout(t){let a=d().setup.finish,o=t.createDiv("hearth-setup-callout"),r=o.createDiv("hearth-setup-callout-head");(0,ee.setIcon)(r.createSpan("hearth-setup-callout-icon"),"sliders-horizontal"),r.createSpan({cls:"hearth-setup-callout-title",text:a.calloutTitle}),o.createEl("p",{cls:"hearth-setup-callout-text",text:a.calloutLead}),o.createEl("p",{cls:"hearth-setup-callout-text",text:a.calloutBody}),o.createDiv({cls:"hearth-setup-callout-hint",text:a.calloutHint})}renderBoardPreview(t,a){let o=a.reduce((s,i)=>Math.max(s,i.card.y+i.card.h),0),r=t.createDiv("hearth-setup-preview");r.style.gridTemplateColumns=`repeat(${RT}, 1fr)`,r.style.gridTemplateRows=`repeat(${Math.max(1,o)}, 1fr)`;for(let s of a){let i=r.createDiv("hearth-setup-preview-card");i.style.gridColumn=`${s.card.x+1} / span ${s.card.w}`,i.style.gridRow=`${s.card.y+1} / span ${s.card.h}`,i.createSpan({cls:"hearth-setup-preview-label",text:cf(s)})}}optionGrid(t,a,o,r,s){let i=t.createDiv("hearth-setup-options");s&&i.addClass(s);for(let l of a){let c=o(l),u=i.createDiv("hearth-setup-option");u.toggleClass("is-selected",c.selected),(0,ee.setIcon)(u.createSpan("hearth-setup-option-icon"),c.icon);let h=u.createDiv("hearth-setup-option-text");h.createDiv({cls:"hearth-setup-option-name",text:c.name}),h.createDiv({cls:"hearth-setup-option-desc",text:c.desc});let p=()=>r(l);$(u,p,c.name),u.setAttribute("aria-pressed",String(c.selected)),u.addEventListener("click",p)}}async finishSetup(){this.options.forceNewDashboard&&(this.answers.target="new");let t=nd(this.plugin.settings,this.answers,this.detection);this.finished=!0,this.plugin.settings.lastSeenVersion=this.plugin.manifest.version,await this.plugin.saveSettings(),this.plugin.refreshBrandIcons(),this.close(),new ee.Notice(d().setup.notice.done(t.cardCount)),await this.plugin.activateView()}};function cf(e){let n=d().setup.plan.names;return e.card.title||n[e.id]||e.id}function OT(e){return d().setup.plan.reasons[e.reason]??""}function da(e,n={}){new fs(e,n).open()}function od(e){return e.settings.setupStatus!=="pending"?!1:(da(e),!0)}var BT="https://github.com/carrot-tree/carrot-home",VT="https://github.com/carrot-tree/carrot-home/issues/new",_T="https://ko-fi.com/ondru",$T="hearth-layout.json",WT="hearth-settings.json",uf=[{id:"appearance",icon:"palette"},{id:"search",icon:"search"},{id:"dashboard",icon:"layout-dashboard"},{id:"behaviour",icon:"settings-2"},{id:"integrations",icon:"plug"},{id:"backup",icon:"archive"},{id:"about",icon:"info"}],UT=[{id:"lookFeel",tabs:["appearance","dashboard"]},{id:"howItWorks",tabs:["search","behaviour"]},{id:"data",tabs:["integrations","backup"]},{id:"etc",tabs:["about"]}],hf="hearth-settings-tab",ca=class ca extends L.PluginSettingTab{constructor(t,a){super(t,a);this.placeSession={};this.renderTarget=null;this.revealSectionTitle=null;this.plugin=a,this.warnOnBaseMemberShadowing()}warnOnBaseMemberShadowing(){let t=Object.getPrototypeOf(ca.prototype);if(t)for(let a of Object.getOwnPropertyNames(ca.prototype))!ca.INTENDED_OVERRIDES.has(a)&&a in t&&console.error(`Carrot Home: HomeSettingTab.${a} shadows an internal Obsidian SettingTab member and will break settings rendering \u2014 rename it (see issue #52)`)}async save(){await this.plugin.saveSettings()}promptInstallOmnisearch(){let t=createFragment();t.appendText(d().settings.appearance.omnisearchMissing+" ");let a=t.createEl("a",{text:d().settings.appearance.omnisearchInstallLink,href:`obsidian://show-plugin?id=${Lt}`});a.addEventListener("click",o=>{o.preventDefault(),window.open(a.href)}),new L.Notice(t,1e4)}getSettingDefinitions(){return [{name:this.plugin.manifest.name,searchable:!1,render:t=>{let a=t.settingEl;return a.empty(),a.addClass("hearth-settings-host"),this.renderTarget=a,this.renderInto(a),()=>{this.renderTarget===a&&(this.renderTarget=null)}}}]}display(){this.renderTarget=this.containerEl,this.renderInto(this.containerEl)}rerender(){this.renderInto(this.renderTarget??this.containerEl)}renderInto(t){t.empty(),t.addClass("hearth-settings");try{let a=this.activeRoute();if(a==="index"){this.renderIndex(t);return}this.fileDatalist(t),this.renderCategoryHead(t,a);let o=t.createDiv("hearth-settings-tabbody");try{this.renderTabSections(o,a)}catch(r){o.empty(),this.renderError(o,d().settings.tabs[a],r)}}catch(a){this.renderError(t,"Carrot Home",a)}}renderError(t,a,o){console.error(`Carrot Home: the "${a}" settings section failed to render`,o);let r=t.createDiv("hearth-settings-error");(0,L.setIcon)(r.createSpan("hearth-settings-error-icon"),"alert-triangle");let s=r.createDiv("hearth-settings-error-text");s.createDiv({cls:"hearth-settings-error-title",text:d().settings.sectionError(a)}),s.createDiv({cls:"hearth-settings-error-hint",text:d().settings.sectionErrorHint})}activeRoute(){let t=this.app.loadLocalStorage(hf);return uf.some(a=>a.id===t)?t:"index"}navigate(t){this.app.saveLocalStorage(hf,t),this.rerender()}renderIndex(t){let a=d().settings,o=t.createDiv("hearth-settings-index-head");o.createDiv({cls:"hearth-settings-index-title",text:this.plugin.manifest.name}),o.createDiv({cls:"hearth-settings-index-sub",text:a.indexSub});for(let r of UT){t.createDiv({cls:"hearth-settings-index-grouplabel",text:a.indexGroups[r.id]});let s=t.createDiv("hearth-settings-index-rows");for(let i of r.tabs){let l=uf.find(c=>c.id===i);l&&this.indexRow(s,l)}}}indexRow(t,a){let o=d().settings,r=o.tabs[a.id],s=t.createDiv("hearth-settings-index-row"),i=()=>this.navigate(a.id);$(s,i,r),(0,L.setIcon)(s.createSpan("hearth-settings-index-glyph"),a.icon);let l=s.createDiv("hearth-settings-index-rowtext");l.createDiv({cls:"hearth-settings-index-rowname",text:r}),l.createDiv({cls:"hearth-settings-index-rowdesc",text:o.tabDescs[a.id]}),(0,L.setIcon)(s.createSpan("hearth-settings-index-go"),"chevron-right"),s.addEventListener("click",i)}renderCategoryHead(t,a){let o=d().settings,r=t.createDiv("hearth-settings-back"),s=()=>this.navigate("index");$(r,s,o.backToIndex),(0,L.setIcon)(r.createSpan("hearth-settings-back-icon"),"chevron-left"),r.createSpan({text:this.plugin.manifest.name}),r.addEventListener("click",s),t.createDiv({cls:"hearth-settings-page-title",text:o.tabs[a]}),t.createDiv({cls:"hearth-settings-page-desc",text:o.tabDescs[a]})}renderTabSections(t,a){let o=d().settings;switch(a){case"appearance":this.section(t,o.sections.lowPower,o.sections.lowPowerDesc,r=>this.lowPowerSection(r)),this.section(t,o.sections.home,o.sections.homeDesc,r=>this.homeSection(r)),this.section(t,o.background.heading,o.background.headingDesc,r=>this.backgroundSection(r));break;case"search":this.section(t,o.sections.searchBar,o.sections.searchBarDesc,r=>this.searchBarSection(r)),this.section(t,o.filters.heading,o.filters.headingDesc,r=>this.filtersSection(r));break;case"dashboard":this.section(t,o.sections.grid,o.sections.gridDesc,r=>this.gridSection(r)),this.section(t,o.sections.dashboardControls,o.sections.dashboardControlsDesc,r=>this.dashboardControlsSection(r)),this.section(t,o.sections.cardSurface,o.sections.cardSurfaceDesc,r=>this.cardSurfaceSection(r)),new L.Setting(t).setName(o.dashboard.cards).setDesc(o.dashboard.cardsDesc);break;case"behaviour":this.section(t,o.sections.startup,o.sections.startupDesc,r=>this.startupSection(r)),this.section(t,o.sections.opening,o.sections.openingDesc,r=>this.openingSection(r)),this.section(t,o.sections.mobileMode,o.sections.mobileModeDesc,r=>this.mobileModeSection(r)),this.section(t,o.mobileActions.heading,o.mobileActions.headingDesc,r=>this.mobileActionsSection(r)),this.section(t,o.sections.privacy,o.sections.privacyDesc,r=>this.privacySection(r));break;case"integrations":this.section(t,o.integrations.heading,o.integrations.headingDesc,r=>this.integrationsCatalogue(r)),this.section(t,o.tasks.heading,o.tasks.headingDesc,r=>this.tasksSection(r)),this.section(t,o.fileIcons.heading,o.fileIcons.headingDesc,r=>this.fileIconsSection(r));break;case"backup":this.section(t,o.layout.heading,o.layout.headingDesc,r=>this.layoutSection(r));break;case"about":this.aboutSection(t);break}}fileDatalist(t){let a=t.createEl("datalist",{attr:{id:"carrot-file-list"}});for(let o of this.app.vault.getFiles())a.createEl("option",{attr:{value:o.path}})}section(t,a,o,r){let s=typeof o=="string"?o:void 0,i=typeof o=="function"?o:r,l=t.createDiv("hearth-section"),c=l.createDiv("hearth-section-head");c.createDiv({cls:"hearth-section-title",text:a}),s&&c.createDiv({cls:"hearth-section-desc",text:s});let u=l.createDiv("hearth-section-body");try{i(u)}catch(h){u.empty(),this.renderError(u,a,h)}this.revealSectionTitle===a&&(this.revealSectionTitle=null,window.requestAnimationFrame(()=>l.scrollIntoView({block:"start",behavior:"smooth"})))}addSliderReset(t,a,o){t.addExtraButton(r=>r.setIcon("rotate-ccw").setTooltip(d().settings.resetSlider).onClick(async()=>{let s=je[o];this.plugin.settings[o]=s,a.setValue(s),await this.save()}))}addTextReset(t,a,o){t.addExtraButton(r=>r.setIcon("rotate-ccw").setTooltip(d().settings.resetField).onClick(async()=>{let s=je[o];this.plugin.settings[o]=s,a.setValue(s),await this.save()}))}homeSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.appearance.showTitle).setDesc(d().settings.appearance.showTitleDesc).addToggle(i=>i.setValue(a.showTitle).onChange(async l=>{a.showTitle=l,await this.save()})),new L.Setting(t).setName(d().settings.appearance.showSearch).setDesc(d().settings.appearance.showSearchDesc).addToggle(i=>i.setValue(a.showSearch).onChange(async l=>{a.showSearch=l,await this.save()}));let o=new L.Setting(t).setName(d().settings.appearance.title).setDesc(d().settings.appearance.titleDesc);o.addText(i=>{i.setValue(a.title).onChange(async l=>{a.title=l,await this.save()}),this.addTextReset(o,i,"title")});let r=new L.Setting(t).setName(d().settings.appearance.logo).setDesc(d().settings.appearance.logoDesc);r.addText(i=>{i.setValue(a.logo).onChange(async l=>{a.logo=l,await this.save()}),this.addTextReset(r,i,"logo")}),Ln(new L.Setting(t).setName(d().settings.appearance.logoIcon).setDesc(d().settings.appearance.logoIconDesc),this.app,a.logoIcon,i=>{a.logoIcon=i,this.save()}),Ln(new L.Setting(t).setName(d().settings.appearance.tabIcon).setDesc(d().settings.appearance.tabIconDesc),this.app,a.tabIcon,i=>{a.tabIcon=i,this.save().then(()=>this.plugin.refreshBrandIcons())}),new L.Setting(t).setName(d().settings.appearance.themeColorTarget).setDesc(d().settings.appearance.themeColorTargetDesc).addDropdown(i=>i.addOption("none",d().settings.appearance.themeColorNone).addOption("icon",d().settings.appearance.themeColorIcon).addOption("title",d().settings.appearance.themeColorTitle).addOption("both",d().settings.appearance.themeColorBoth).setValue(a.themeColorTarget).onChange(async l=>{a.themeColorTarget=l,await this.save(),this.plugin.refreshBrandIcons()}));let s=new L.Setting(t).setName(d().settings.appearance.contentWidth).setDesc(d().settings.appearance.contentWidthDesc);s.addSlider(i=>{i.setLimits(700,1600,20).setValue(a.maxWidth).setDynamicTooltip().onChange(async l=>{a.maxWidth=l,await this.save()}),this.addSliderReset(s,i,"maxWidth")})}searchBarSection(t){let a=this.plugin.settings,o=new L.Setting(t).setName(d().settings.appearance.searchPlaceholder);o.addText(r=>{r.setValue(a.searchPlaceholder).onChange(async s=>{a.searchPlaceholder=s,await this.save()}),this.addTextReset(o,r,"searchPlaceholder")}),new L.Setting(t).setName(d().settings.appearance.searchContents).setDesc(d().settings.appearance.searchContentsDesc).addToggle(r=>r.setValue(a.searchContents).onChange(async s=>{a.searchContents=s,await this.save()})),new L.Setting(t).setName(d().settings.appearance.searchEngine).setDesc(d().settings.appearance.searchEngineDesc).addDropdown(r=>{r.addOption("builtin",d().settings.appearance.searchEngineBuiltin).addOption("omnisearch",d().settings.appearance.searchEngineOmnisearch).setValue(a.searchEngine).onChange(async s=>{let i=s;if(i==="omnisearch"&&!So(this.plugin.app)){this.promptInstallOmnisearch(),r.setValue("builtin"),a.searchEngine="builtin",await this.save();return}a.searchEngine=i,await this.save()})}),new L.Setting(t).setName(d().settings.appearance.showNewNoteButton).setDesc(d().settings.appearance.showNewNoteButtonDesc).addToggle(r=>r.setValue(a.showNewNoteButton).onChange(async s=>{a.showNewNoteButton=s,await this.save()})),new L.Setting(t).setName(d().settings.appearance.newNoteButtonMode).setDesc(d().settings.appearance.newNoteButtonModeDesc).addDropdown(r=>{r.addOption("newNote",d().settings.appearance.newNoteButtonModeNewNote).addOption("searchOnline",d().settings.appearance.newNoteButtonModeSearchOnline).setValue(a.newNoteButtonMode).onChange(async s=>{a.newNoteButtonMode=s,await this.save()})})}lowPowerSection(t){let a=this.plugin.settings,o=d().settings.lowPower;if(new L.Setting(t).setName(o.enable).setDesc(o.enableDesc).addToggle(l=>l.setValue(a.lowPower).onChange(async c=>{a.lowPower=c,await this.save(),this.rerender()})),!a.lowPower)return;let r=new L.Setting(t).setName(o.color).setDesc(o.colorDesc);r.addText(l=>{l.setPlaceholder(va).setValue(a.lowPowerBackgroundColor).onChange(async c=>{a.lowPowerBackgroundColor=c,await this.save()}),this.addTextReset(r,l,"lowPowerBackgroundColor")});let s=new L.Setting(t).setName(o.effects);s.settingEl.addClass("hearth-setting-note");let i=s.descEl.createEl("ul",{cls:"hearth-setting-note-list"});for(let l of[o.effectBackground,o.effectFrost,o.effectMotion,o.effectRefresh,o.effectLiveRefresh,o.effectClock,o.effectSlideshow])i.createEl("li",{text:l})}lowPowerOverrideNote(t){if(!this.plugin.settings.lowPower)return;t.addClass("hearth-settings-overridden");let a=new L.Setting(t).setDesc(d().settings.lowPower.overridden);a.settingEl.addClass("hearth-setting-note");let o=createSpan("hearth-setting-note-icon");(0,L.setIcon)(o,"gauge"),a.descEl.prepend(o)}backgroundSection(t){let a=this.plugin.settings;if(this.lowPowerOverrideNote(t),new L.Setting(t).setName(d().settings.background.type).setDesc(d().settings.background.typeDesc).addDropdown(o=>{Object.keys(d().settings.background.labels).forEach(r=>{o.addOption(r,d().settings.background.labels[r])}),o.setValue(a.backgroundKind).onChange(r=>{a.backgroundKind=r,r==="weather"&&a.backgroundOpacity<=.5&&(a.backgroundOpacity=1),this.save(),this.rerender()})}),a.backgroundKind==="weather"&&this.weatherBackgroundSection(t),a.backgroundKind!=="none"&&a.backgroundKind!=="default"&&a.backgroundKind!=="weather"){let o=a.backgroundKind==="color"?d().settings.background.valueColorDesc:a.backgroundKind==="image"?d().settings.background.valueImageDesc:d().settings.background.valueUrlDesc,r=new L.Setting(t).setName(d().settings.background.value).setDesc(o);r.addText(s=>{s.setValue(a.backgroundValue).onChange(async i=>{a.backgroundValue=i,await this.save()}),this.addTextReset(r,s,"backgroundValue")}),a.backgroundKind==="image"&&r.controlEl.querySelector("input")?.setAttribute("list","carrot-file-list")}if(a.backgroundKind!=="none"){let o=new L.Setting(t).setName(d().settings.background.opacity).setDesc(d().settings.background.opacityDesc);o.addSlider(s=>{s.setLimits(0,1,.05).setValue(a.backgroundOpacity).setDynamicTooltip().onChange(async i=>{a.backgroundOpacity=i,await this.save()}),this.addSliderReset(o,s,"backgroundOpacity")});let r=new L.Setting(t).setName(d().settings.background.blur).setDesc(d().settings.background.blurDesc);r.addSlider(s=>{s.setLimits(0,40,1).setValue(a.backgroundBlur).setDynamicTooltip().onChange(async i=>{a.backgroundBlur=i,await this.save()}),this.addSliderReset(r,s,"backgroundBlur")}),this.bannerSection(t)}}bannerSection(t){let a=this.plugin.settings,o=d().settings.background;if(new L.Setting(t).setName(o.layout).setDesc(o.layoutDesc).addDropdown(s=>{Object.keys(o.layoutLabels).forEach(i=>{s.addOption(i,o.layoutLabels[i])}),s.setValue(a.backgroundLayout).onChange(i=>{a.backgroundLayout=i,i==="banner"&&(a.backgroundOpacity<=.5&&(a.backgroundOpacity=1),a.backgroundBlur>0&&(a.backgroundBlur=0)),this.save(),this.rerender()})}),a.backgroundLayout!=="banner")return;let r=new L.Setting(t).setName(o.bannerHeight).setDesc(o.bannerHeightDesc);r.addSlider(s=>{s.setLimits(Ca,Da,10).setValue(dt(a.bannerHeight)).setDynamicTooltip().onChange(async i=>{a.bannerHeight=i,await this.save()}),this.addSliderReset(r,s,"bannerHeight")}),new L.Setting(t).setName(o.bannerFade).setDesc(o.bannerFadeDesc).addToggle(s=>s.setValue(a.bannerFade!==!1).onChange(async i=>{a.bannerFade=i,await this.save()})),new L.Setting(t).setName(o.bannerFullWidth).setDesc(o.bannerFullWidthDesc).addToggle(s=>s.setValue(a.bannerFullWidth===!0).onChange(async i=>{a.bannerFullWidth=i,await this.save()}))}weatherBackgroundSection(t){let a=this.plugin.settings,o=d().settings.background,r=qt(a.backgroundValue);new L.Setting(t).setName(o.weatherHeading).setHeading(),t.createDiv({cls:"setting-item-description hearth-setting-note",text:r?o.weatherDesc:`${o.weatherNoPlace} ${o.weatherDesc}`}),na(t,{current:r,onChange:s=>{a.backgroundValue=s?ea(s):"",this.save()},rerender:()=>this.rerender(),disabled:a.disableExternalCalls,session:this.placeSession,suggestions:Gt(a)}),new L.Setting(t).setName(o.skyAnimate).setDesc(o.skyAnimateDesc).addToggle(s=>s.setValue(a.backgroundSkyAnimate!==!1).onChange(async i=>{a.backgroundSkyAnimate=i?void 0:!1,await this.save()}))}startupSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.behaviour.openOnStartup).setDesc(d().settings.behaviour.openOnStartupDesc).addToggle(o=>o.setValue(a.openOnStartup).onChange(async r=>{a.openOnStartup=r,await this.save()})),new L.Setting(t).setName(d().settings.behaviour.replaceNewTabs).setDesc(d().settings.behaviour.replaceNewTabsDesc).addToggle(o=>o.setValue(a.replaceNewTabs).onChange(async r=>{a.replaceNewTabs=r,await this.save()})),L.Platform.isMobile||new L.Setting(t).setName(d().settings.behaviour.focusSearchOnOpen).setDesc(d().settings.behaviour.focusSearchOnOpenDesc).addToggle(o=>o.setValue(a.focusSearchOnOpen).onChange(async r=>{a.focusSearchOnOpen=r,await this.save()})),new L.Setting(t).setName(d().settings.behaviour.liveRefresh).setDesc(d().settings.behaviour.liveRefreshDesc).addToggle(o=>o.setValue(a.liveRefresh).onChange(async r=>{a.liveRefresh=r,await this.save()}))}openingSection(t){let a=this.plugin.settings,o=d().settings.behaviour.openInModes;new L.Setting(t).setName(d().settings.behaviour.openIn).setDesc(d().settings.behaviour.openInDesc).addDropdown(l=>{for(let c of et)l.addOption(c,o[c]);l.setValue(a.openIn).onChange(async c=>{a.openIn=c,await this.save()})});let r=d().settings.behaviour.openInSources,s={link:"linkDesc",search:"searchDesc",card:"cardDesc",newNote:"newNoteDesc"};for(let l of Eo)new L.Setting(t).setName(r[l]).setDesc(r[s[l]]).addDropdown(c=>{c.addOption("default",d().settings.behaviour.openInFollow);for(let u of et)c.addOption(u,o[u]);c.setValue(a.openInOverrides?.[l]??"default").onChange(async u=>{let h={...je.openInOverrides,...a.openInOverrides};h[l]=u,a.openInOverrides=h,await this.save()})});let i=d().settings.behaviour.openFromOutsideModes;new L.Setting(t).setName(d().settings.behaviour.openFromOutside).setDesc(d().settings.behaviour.openFromOutsideDesc).addDropdown(l=>{l.addOption("default",d().settings.behaviour.openInFollow),l.addOption("same",i.same),l.addOption("tab",i.tab),l.setValue(a.openFromOutside??"same").onChange(async c=>{a.openFromOutside=c,await this.save()})})}privacySection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.behaviour.disableExternalCalls).setDesc(d().settings.behaviour.disableExternalCallsDesc).addToggle(o=>o.setValue(a.disableExternalCalls).onChange(async r=>{a.disableExternalCalls=r,await this.save()}))}mobileModeSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.behaviour.mobileSearchOnly).setDesc(d().settings.behaviour.mobileSearchOnlyDesc).addToggle(o=>o.setValue(a.mobileSearchOnly).onChange(async r=>{a.mobileSearchOnly=r,await this.save()}))}mobileActionsSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.mobileActions.showActionBar).setDesc(d().settings.mobileActions.showActionBarDesc).addToggle(r=>r.setValue(a.showMobileActionBar).onChange(async s=>{a.showMobileActionBar=s,await this.save()}));let o=a.mobileActionButtons;o.forEach((r,s)=>{let i=new L.Setting(t).setClass("hearth-link-setting");i.addText(c=>c.setPlaceholder(d().settings.mobileActions.labelPlaceholder).setValue(r.label).onChange(async u=>{r.label=u,await this.save()})),i.addText(c=>c.setPlaceholder(d().settings.mobileActions.iconPlaceholder).setValue(r.icon).onChange(async u=>{r.icon=u,await this.save()})),i.addDropdown(c=>{Object.keys(d().editors.linkTypes).forEach(u=>{c.addOption(u,d().editors.linkTypes[u])}),c.setValue(r.type??"command").onChange(u=>{r.type=u,r.target="",this.save(),this.rerender()})});let l=r.target??"";(r.type??"command")==="command"?i.addButton(c=>{let u=l?this.app.commands.listCommands().find(h=>h.id===l):void 0;c.setButtonText(u?u.name:d().settings.mobileActions.pickCommand),c.setTooltip(l?d().settings.mobileActions.commandTooltip(l):d().settings.mobileActions.pickCommand),c.onClick(()=>{new It(this.app,h=>{r.type="command",r.target=h.id,r.label.trim()||(r.label=h.name),this.save(),this.rerender()}).open()})}):i.addText(c=>c.setPlaceholder(r.type==="url"?d().editors.links.targetUrl:d().editors.links.targetNote).setValue(l).onChange(async u=>{r.target=u,await this.save()})),i.addExtraButton(c=>c.setIcon("chevron-up").setTooltip(d().settings.mobileActions.moveUp).setDisabled(s===0).onClick(()=>this.moveMobileAction(o,s,s-1))),i.addExtraButton(c=>c.setIcon("chevron-down").setTooltip(d().settings.mobileActions.moveDown).setDisabled(s===o.length-1).onClick(()=>this.moveMobileAction(o,s,s+1))),i.addExtraButton(c=>c.setIcon("trash-2").setTooltip(d().settings.mobileActions.removeButton).onClick(async()=>{o.splice(s,1),await this.save(),this.rerender()}))}),new L.Setting(t).addButton(r=>r.setButtonText(d().settings.mobileActions.addButton).onClick(async()=>{o.push({id:`action-${Date.now().toString(36)}`,label:"",icon:"circle",type:"command",target:""}),await this.save(),this.rerender()})).addExtraButton(r=>r.setIcon("rotate-ccw").setTooltip(d().settings.mobileActions.resetDefaults).onClick(async()=>{a.mobileActionButtons=Es(),await this.save(),this.rerender()}))}moveMobileAction(t,a,o){if(o<0||o>=t.length)return;let[r]=t.splice(a,1);t.splice(o,0,r),this.save(),this.rerender()}integrationsCatalogue(t){carrotReadingKeyControls(this.plugin,t,true);let a=d().settings.integrations,o=["plugin","core","service"],r={plugin:"pluginDesc",core:"coreDesc",service:"serviceDesc"};for(let s of o){new L.Setting(t).setName(a.groups[s]).setDesc(a.groups[r[s]]).setHeading().settingEl.addClass("hearth-integration-group");for(let l of Xm(s))this.integrationRow(t,l)}}integrationRow(t,a){let o=d().settings.integrations,r=o.items[a.id],s=Qm(this.plugin.app,a),i=new L.Setting(t).setName(r.name).setDesc(r.desc);i.settingEl.addClass("hearth-integration-row");let l=i.nameEl.createSpan({cls:`hearth-integration-status is-${s}`,text:o.status[s]});if(l.setAttribute("aria-label",o.statusTooltip[s]),l.setAttribute("title",o.statusTooltip[s]),i.descEl.createDiv({cls:"hearth-integration-where",text:this.integrationWhereText(a)}),a.pluginId&&s==="missing"){i.addButton(c=>c.setButtonText(o.install).setTooltip(o.installTooltip).onClick(()=>window.open(`obsidian://show-plugin?id=${a.pluginId}`)));return}if(a.where.kind==="section"){let c=a.where.section;i.addButton(u=>u.setButtonText(o.goToSection).onClick(()=>{this.revealSectionTitle=this.integrationSectionTitle(c),this.rerender()}));return}if(a.where.kind==="tab"){let c=a.where.tab;i.addButton(u=>u.setButtonText(o.goToTab).onClick(()=>this.navigate(c)))}}integrationWhereText(t){let a=d().settings.integrations.where;switch(t.where.kind){case"section":return a.section;case"tab":return a.tab(d().settings.tabs[t.where.tab]);case"card":return a.card;case"pluginSettings":return a.pluginSettings;case"none":return a.none}}integrationSectionTitle(t){return t==="tasks"?d().settings.tasks.heading:d().settings.fileIcons.heading}tasksSection(t){let a=this.plugin.settings,o=new L.Setting(t).setName(d().settings.tasks.statusField).setDesc(d().settings.tasks.statusFieldDesc);o.addText(c=>{c.setValue(a.taskNotesStatusField).onChange(async u=>{a.taskNotesStatusField=u,await this.save()}),this.addTextReset(o,c,"taskNotesStatusField")});let r=new L.Setting(t).setName(d().settings.tasks.dueField).setDesc(d().settings.tasks.dueFieldDesc);r.addText(c=>{c.setValue(a.taskNotesDueField).onChange(async u=>{a.taskNotesDueField=u,await this.save()}),this.addTextReset(r,c,"taskNotesDueField")});let s=new L.Setting(t).setName(d().settings.tasks.priorityField).setDesc(d().settings.tasks.priorityFieldDesc);s.addText(c=>{c.setValue(a.taskNotesPriorityField).onChange(async u=>{a.taskNotesPriorityField=u,await this.save()}),this.addTextReset(s,c,"taskNotesPriorityField")});let i=new L.Setting(t).setName(d().settings.tasks.doneValue).setDesc(d().settings.tasks.doneValueDesc);if(i.addText(c=>{c.setValue(a.taskNotesDoneValue).onChange(async u=>{a.taskNotesDoneValue=u,await this.save()}),this.addTextReset(i,c,"taskNotesDoneValue")}),new L.Setting(t).setName(d().settings.tasks.fieldsEnable).setDesc(d().settings.tasks.fieldsEnableDesc).addToggle(c=>c.setValue(a.taskFieldsEnabled).onChange(async u=>{a.taskFieldsEnabled=u,await this.save(),this.rerender()})),!a.taskFieldsEnabled)return;let l=new L.Setting(t).setName(d().settings.tasks.fields).setDesc(d().settings.tasks.fieldsDesc);l.addButton(c=>c.setButtonText(d().editors.tasks.fieldsCustomize).onClick(()=>{new ja(this.app,null,a,a.taskFields,u=>{a.taskFields=u,this.save()}).open()})),l.addExtraButton(c=>c.setIcon("rotate-ccw").setTooltip(d().editors.tasks.fieldsReset).onClick(async()=>{a.taskFields=[],await this.save()}))}fileIconsSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.fileIcons.enable).setDesc(pd(this.plugin.app)?d().settings.fileIcons.enableDesc:d().settings.fileIcons.enableDescNoPlugin).addToggle(r=>r.setValue(a.customFileIcons).onChange(async s=>{a.customFileIcons=s,await this.save()}));let o=new L.Setting(t).setName(d().settings.fileIcons.property).setDesc(d().settings.fileIcons.propertyDesc);o.addText(r=>{r.setValue(a.iconizeIconProperty).onChange(async s=>{a.iconizeIconProperty=s,await this.save()}),this.addTextReset(o,r,"iconizeIconProperty")})}filtersSection(t){let a=this.plugin.settings,o=new Set(a.hiddenFilters);for(let r of be)new L.Setting(t).setName(ze(r)).addToggle(s=>s.setValue(!o.has(r.id)).onChange(async i=>{i?o.delete(r.id):o.add(r.id),a.hiddenFilters=Array.from(o),await this.save()}))}gridSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.dashboard.fitToPage).setDesc(d().settings.dashboard.fitToPageDesc).addToggle(o=>o.setValue(a.fitToPage).onChange(async r=>{a.fitToPage=r,await this.save()})),new L.Setting(t).setName(d().settings.dashboard.compact).setDesc(d().settings.dashboard.compactDesc).addToggle(o=>o.setValue(a.compact).onChange(async r=>{a.compact=r,await this.save()}))}dashboardControlsSection(t){let a=this.plugin.settings,o=d().settings.dashboard.visibilityOptions;new L.Setting(t).setName(d().settings.dashboard.arrangeButtonVisibility).setDesc(d().settings.dashboard.arrangeButtonVisibilityDesc).addDropdown(r=>{r.addOption("always",o.always).addOption("hover",o.hover).setValue(a.arrangeButtonVisibility==="hover"?"hover":"always").onChange(async s=>{a.arrangeButtonVisibility=s,await this.save()})}),new L.Setting(t).setName(d().settings.dashboard.dashboardSwitcherVisibility).setDesc(d().settings.dashboard.dashboardSwitcherVisibilityDesc).addDropdown(r=>{r.addOption("always",o.always).addOption("hover",o.hover).setValue(a.dashboardSwitcherVisibility==="hover"?"hover":"always").onChange(async s=>{a.dashboardSwitcherVisibility=s,await this.save()})})}cardSurfaceSection(t){let a=this.plugin.settings;this.lowPowerOverrideNote(t);let o=new L.Setting(t).setName(d().settings.dashboard.cardOpacity).setDesc(d().settings.dashboard.cardOpacityDesc);o.addSlider(l=>{l.setLimits(0,1,.05).setValue(a.cardOpacity).setDynamicTooltip().onChange(async c=>{a.cardOpacity=c,await this.save()}),this.addSliderReset(o,l,"cardOpacity")});let r=new L.Setting(t).setName(d().settings.dashboard.cardBlur).setDesc(d().settings.dashboard.cardBlurDesc);r.addSlider(l=>{l.setLimits(0,24,1).setValue(a.cardBlur).setDynamicTooltip().onChange(async c=>{a.cardBlur=c,await this.save()}),this.addSliderReset(r,l,"cardBlur")});let s=new L.Setting(t).setName(d().settings.dashboard.cardRadius).setDesc(d().settings.dashboard.cardRadiusDesc);s.addSlider(l=>{l.setLimits(0,je.cardRadius,1).setValue(a.cardRadius).setDynamicTooltip().onChange(async c=>{a.cardRadius=c,await this.save()}),this.addSliderReset(s,l,"cardRadius")});let i=new L.Setting(t).setName(d().settings.dashboard.cardBorderWidth).setDesc(d().settings.dashboard.cardBorderWidthDesc);i.addSlider(l=>{l.setLimits(0,nt,1).setValue(a.cardBorderWidth).setDynamicTooltip().onChange(async c=>{a.cardBorderWidth=c,await this.save()}),this.addSliderReset(i,l,"cardBorderWidth")})}layoutSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.layout.export).setDesc(d().settings.layout.exportDesc).addButton(o=>this.exportButton(o,$T,()=>$m(a),d().notices.layoutExported)),new L.Setting(t).setName(d().settings.layout.import).setDesc(d().settings.layout.importDesc).addButton(o=>{o.buttonEl.addClass("hearth-danger-btn"),o.setButtonText(d().settings.layout.importButton).onClick(()=>this.importFromFile({title:d().settings.layout.importTitle,message:d().settings.layout.importMessage,apply:r=>jm(a,r),imported:d().notices.layoutImported}))}),new L.Setting(t).setName(d().settings.layout.exportSettings).setDesc(d().settings.layout.exportSettingsDesc).addButton(o=>this.exportButton(o,WT,()=>Wm(a),d().notices.settingsExported)),new L.Setting(t).setName(d().settings.layout.importSettings).setDesc(d().settings.layout.importSettingsDesc).addButton(o=>{o.buttonEl.addClass("hearth-danger-btn"),o.setButtonText(d().settings.layout.importButton).onClick(()=>this.importFromFile({title:d().settings.layout.importSettingsTitle,message:d().settings.layout.importSettingsMessage,apply:r=>Jm(a,r),imported:d().notices.settingsImported}))})}exportButton(t,a,o,r){t.setButtonText(d().settings.layout.exportButton),L.Platform.isMobile&&t.setTooltip(d().settings.layout.exportMobileTooltip),t.onClick(()=>{this.exportJson(a,o(),r)})}async exportJson(t,a,o){if(L.Platform.isMobile){try{await this.saveToVaultRoot(t,a),new L.Notice(d().notices.exportedToVault(t))}catch{new L.Notice(d().notices.exportFailed)}return}Jd(t,a),new L.Notice(o)}async saveToVaultRoot(t,a){let o=this.app.vault.getAbstractFileByPath(t);o instanceof L.TFile?await this.app.vault.modify(o,a):await this.app.vault.create(t,a)}async importFromFile(t){let a=await Qd();a!==null&&Ee(this.app,{title:t.title,message:t.message,confirmText:d().settings.layout.importButton,onConfirm:()=>{let o=t.apply(a);if(o){new L.Notice(d().notices.layoutImportError(o));return}this.save(),this.plugin.refreshBrandIcons(),this.rerender(),new L.Notice(t.imported)}})}aboutSection(t){let a=d().settings.about;this.section(t,a.heading,a.headingDesc,o=>{let r=this.plugin.settings.setupStatus!=="done";new L.Setting(o).setName(r?a.setup:a.setupAgain).setDesc(r?a.setupDesc:a.setupAgainDesc).addButton(s=>this.aboutButton(s,"wand-2",a.setupButton,()=>da(this.plugin,{forceNewDashboard:!0}))),new L.Setting(o).setName(a.whatsNew).setDesc(a.whatsNewDesc).addButton(s=>this.aboutButton(s,"sparkles",a.whatsNewButton,()=>this.plugin.showCarrotHomeWhatsNew())),new L.Setting(o).setName(a.github).setDesc(a.githubDesc).addButton(s=>this.linkButton(s,"github",a.githubButton,BT)),new L.Setting(o).setName(a.reportIssue).setDesc(a.reportIssueDesc).addButton(s=>this.linkButton(s,"bug",a.reportIssueButton,VT)),new L.Setting(o).setName(a.kofi).setDesc(a.kofiDesc).addButton(s=>{this.linkButton(s,"coffee",a.kofiButton,_T),s.buttonEl.addClass("hearth-kofi-btn")}),new L.Setting(o).setName(a.version(this.plugin.manifest.version)).setDesc(a.versionDesc)})}aboutButton(t,a,o,r,s){t.onClick(r),s&&t.setTooltip(s);let i=t.buttonEl;i.empty(),i.addClass("hearth-about-btn"),(0,L.setIcon)(i.createSpan("hearth-about-btn-icon"),a),i.createSpan({text:o})}linkButton(t,a,o,r){this.aboutButton(t,a,o,()=>window.open(r,"_blank"),r)}};ca.INTENDED_OVERRIDES=new Set(["constructor","display","hide","getSettingDefinitions","getControlValue","setControlValue"]);var gs=ca;var pf="audio-recorder",bs=class extends re.Plugin{constructor(){super(...arguments);this.isFirstRun=!1;this.seenActiveHomeLeaves=new WeakSet;this.liveRefreshDebounced=(0,re.debounce)(()=>this.runLiveRefresh(),600,!0)}async onload(){id(),await this.loadSettings(),(0,re.addIcon)(Vs,Zd),(0,re.addIcon)(_s,ec),(0,re.addIcon)("carrot","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><text x=\"50\" y=\"57\" font-size=\"96\" text-anchor=\"middle\" dominant-baseline=\"middle\">🥕</text></svg>"),this.registerView(Dt,o=>new En(o,this)),this.ribbonEl=this.addRibbonIcon(this.brandIconId(),d().ribbon.openHome,()=>this.activateView()),this.addCommand({id:"open-home",name:d().commands.openHome,callback:()=>this.activateView()}),this.addCommand({id:"new-note",name:d().commands.newNote,callback:()=>this.createNewNote()}),this.addCommand({id:"new-drawing",name:d().commands.newDrawing,callback:()=>this.createNewDrawing()}),this.addCommand({id:"record-voice",name:d().commands.recordVoice,callback:()=>this.recordVoice()}),this.addCommand({id:"open-daily-note",name:d().commands.openDailyNote,callback:()=>this.openDailyNote()}),this.addCommand({id:"run-setup",name:d().commands.runSetup,callback:()=>da(this,{forceNewDashboard:!0})}),this.registerDashboardCommands(),this.addSettingTab(new gs(this.app,this)),this.registerEvent(this.app.workspace.on("active-leaf-change",o=>{this.maybeReplaceNewTab(o),this.maybeRefreshOnFocus(o)}));const refreshVaultCards=(0,re.debounce)(()=>{
+LIMIT 10`,language:"dql"},x:-1,y:-1,w:4,h:4}),ke(e,"datacore")&&o("datacore","datacore",{kind:"datacore",title:"Datacore",datacore:{},x:-1,y:-1,w:4,h:4}),ke(e,"templater")&&n.templaterTemplates.length>0&&o("templater","templater",{kind:"templater",title:"New note",templater:{items:n.templaterTemplates.map(TT)},x:-1,y:-1,w:6,h:2}),ke(e,"git")&&o("git","git",{kind:"git",title:"Git",git:{},x:-1,y:-1,w:4,h:4}),ke(e,"bases")&&n.basePath&&o("base","bases",{kind:"embed",title:ET(n.basePath),target:n.basePath,x:-1,y:-1,w:6,h:5});let r=a.map((s,i)=>({...s.card,id:t(i)}));return hs(r,DT),a.map((s,i)=>({id:s.id,reason:s.reason,card:r[i]}))}function TT(e,n){return{id:`templater-${n}`,label:Bt(e),icon:"file-plus-2",template:e}}function ST(e){return ke(e,"tasknotes")?"tasknotes":ke(e,"kanban")?"kanban":"tasks"}function xT(e,n){if(ke(e,"tasknotes")&&n.taskNotes){let t=ms(n.taskNotes);return{source:"tasknotes",...t.doneStatuses.length?{taskNotesDoneStatuses:t.doneStatuses}:{}}}return ke(e,"kanban")&&n.kanbanPath?{source:"kanban",kanbanFile:n.kanbanPath,layout:"kanban"}:{}}function ET(e){return(e.split("/").pop()??e).replace(/\.base$/i,"")||"Base"}function NT(e){return`card-${Date.now().toString(36)}-${e}-${Math.floor(Math.random()*1e4)}`}function nd(e,n,t,a=bo(n,t)){MT(e,n),LT(e,n),AT(e,n),HT(e,n,t);let o=a.map(s=>s.card),r=FT(e,n,o);return e.setupStatus="done",r}function MT(e,n){e.title=n.title.trim()||e.title,e.showTitle=n.showTitle,e.logo=n.logo.trim(),e.themeColorTarget=n.themeColorTarget,e.showSearch=n.showSearch}function LT(e,n){let t=lf[n.surface];e.cardOpacity=t.cardOpacity,e.cardBlur=t.cardBlur,e.cardRadius=t.cardRadius,e.cardBorderWidth=t.cardBorderWidth,e.compact=n.compact;let a=rf[n.background];switch(e.backgroundOpacity=a.opacity,e.backgroundBlur=a.blur,e.backgroundLayout=n.backgroundLayout,n.background){case"default":e.backgroundKind="default",e.backgroundValue="";break;case"color":e.backgroundKind="color",e.backgroundValue=n.backgroundColor;break;case"weather":if(n.skyValue)e.backgroundKind="weather",e.backgroundValue=n.skyValue;else{e.backgroundKind="default",e.backgroundValue="";let o=rf.default;e.backgroundOpacity=o.opacity,e.backgroundBlur=o.blur}break;case"none":e.backgroundKind="none",e.backgroundValue="";break}}function AT(e,n){e.openOnStartup=n.openOnStartup,e.replaceNewTabs=n.replaceNewTabs,e.focusSearchOnOpen=n.focusSearchOnOpen,e.openIn=n.openIn}function HT(e,n,t){if(ke(n,"omnisearch")&&(e.searchEngine="omnisearch"),ke(n,"fileIcons")&&(e.customFileIcons=!0),ke(n,"tasknotes")&&t.taskNotes){let a=ms(t.taskNotes);e.taskNotesStatusField=a.statusField,e.taskNotesDueField=a.dueField,e.taskNotesPriorityField=a.priorityField,e.taskNotesDoneValue=a.doneValue}}var IT=16;function df(e){return e.reduce((n,t)=>Math.max(n,t.y+t.h),0)}function FT(e,n,t){let a=df(t)>IT;if(n.target==="replace"){let r=e.dashboards.find(s=>s.id===e.activeDashboardId)??e.dashboards[0];if(r)return r.cards=t,n.dashboardName.trim()&&(r.name=n.dashboardName.trim()),a&&(r.fitToPage=!1),e.activeDashboardId=r.id,{dashboardId:r.id,cardCount:t.length,replaced:!0}}let o={id:At(),name:n.dashboardName.trim()||"Home",cards:t,...a?{fitToPage:!1}:{}};return e.dashboards.push(o),e.activeDashboardId=o.id,{dashboardId:o.id,cardCount:t.length,replaced:!1}}var sf=["card-clock","card-daily","card-calendar","card-recent","card-stats"];function ad(e){let n=e.dashboards.find(t=>t.id===e.activeDashboardId)??e.dashboards[0];return n?n.cards.length!==sf.length?!1:n.cards.every(t=>sf.includes(t.id)):!0}var ee=require("obsidian");var PT={welcome:"flame",vault:"book-open",look:"palette",purpose:"compass",integrations:"plug",behaviour:"settings-2",finish:"check"},RT=12,fs=class extends ee.Modal{constructor(t,a={}){super(t.app);this.stepIndex=0;this.finished=!1;this.placeSession={};this.plugin=t,this.options=a,this.detection=Jl(t.app),this.answers=td(t.settings,this.detection),this.answers.target=!a.forceNewDashboard&&ad(t.settings)?"replace":"new",this.answers.dashboardName=this.freeDashboardName()}freeDashboardName(){let t=d().setup.finish.defaultName,a=new Set(this.plugin.settings.dashboards.map(o=>o.name));if(!a.has(t))return t;for(let o=2;o<100;o++){let r=`${t} ${o}`;if(!a.has(r))return r}return t}onOpen(){this.modalEl.addClass("hearth-setup-modal"),this.renderWizard()}onClose(){!this.finished&&this.plugin.settings.setupStatus==="pending"&&(this.plugin.settings.setupStatus="skipped",this.plugin.saveData(this.plugin.settings)),this.contentEl.empty()}wizardSteps(){let t=["welcome","vault","look","purpose"];return this.detection.integrations.length>0&&t.push("integrations"),t.push("behaviour","finish"),t}currentStep(){let t=this.wizardSteps();return t[Math.min(this.stepIndex,t.length-1)]}renderWizard(){let{contentEl:t}=this;t.empty(),t.addClass("hearth-setup");let a=this.wizardSteps(),o=this.currentStep(),r=d().setup;this.renderRail(t,a,o);let s=t.createDiv("hearth-setup-head");s.createDiv({cls:"hearth-setup-title",text:r.stepTitles[o]}),s.createDiv({cls:"hearth-setup-subtitle",text:r.stepDescs[o]});let i=t.createDiv("hearth-setup-body");try{this.renderStepBody(i,o)}catch(l){console.error(`Carrot Home: the "${o}" setup step failed to render`,l),i.empty();let c=i.createDiv("hearth-settings-error");(0,ee.setIcon)(c.createSpan("hearth-settings-error-icon"),"alert-triangle");let u=c.createDiv("hearth-settings-error-text");u.createDiv({cls:"hearth-settings-error-title",text:d().settings.sectionError(r.stepTitles[o])}),u.createDiv({cls:"hearth-settings-error-hint",text:d().settings.sectionErrorHint})}this.renderFooter(t.createDiv("hearth-setup-foot"),a)}renderRail(t,a,o){let r=d().setup,s=t.createDiv("hearth-setup-rail"),i=a.indexOf(o);a.forEach((l,c)=>{let u=s.createDiv("hearth-setup-rail-step");if(u.toggleClass("is-active",c===i),u.toggleClass("is-done",c<i),(0,ee.setIcon)(u.createSpan("hearth-setup-rail-icon"),c<i?"check":PT[l]),u.createSpan({cls:"hearth-setup-rail-label",text:r.stepNames[l]}),c<i){let h=()=>{this.stepIndex=c,this.renderWizard()};$(u,h,r.stepNames[l]),u.addEventListener("click",h)}})}renderFooter(t,a){let o=d().setup,r=this.stepIndex>=a.length-1,s=t.createDiv("hearth-setup-foot-left");this.stepIndex===0&&s.createEl("button",{cls:"hearth-setup-skip",text:o.nav.skip}).addEventListener("click",()=>this.close());let i=t.createDiv("hearth-setup-foot-right");this.stepIndex>0&&i.createEl("button",{text:o.nav.back}).addEventListener("click",()=>{this.stepIndex=Math.max(0,this.stepIndex-1),this.renderWizard()}),i.createEl("button",{cls:"mod-cta",text:r?o.nav.finish:o.nav.next}).addEventListener("click",()=>{if(r){this.finishSetup();return}this.stepIndex=Math.min(a.length-1,this.stepIndex+1),this.renderWizard()})}renderStepBody(t,a){switch(a){case"welcome":this.renderWelcomeStep(t);break;case"vault":this.renderVaultStep(t);break;case"look":this.renderLookStep(t);break;case"purpose":this.renderPurposeStep(t);break;case"integrations":this.renderIntegrationsStep(t);break;case"behaviour":this.renderBehaviourStep(t);break;case"finish":this.renderFinishStep(t);break}}renderWelcomeStep(t){let a=d().setup.welcome;t.createEl("p",{cls:"hearth-setup-lead",text:a.lead});let o=t.createDiv("hearth-setup-bullets");for(let s of a.bullets){let i=o.createDiv("hearth-setup-bullet");(0,ee.setIcon)(i.createSpan("hearth-setup-bullet-icon"),s.icon);let l=i.createDiv("hearth-setup-bullet-text");l.createDiv({cls:"hearth-setup-bullet-title",text:s.title}),l.createDiv({cls:"hearth-setup-bullet-desc",text:s.desc})}let r=this.detection.integrations;t.createDiv({cls:"hearth-setup-note",text:r.length?a.detected(r.map(s=>s.name).join(", ")):a.detectedNone})}renderVaultStep(t){let a=d().setup.vault,o=this.answers;new ee.Setting(t).setName(a.title).setDesc(a.titleDesc).addText(r=>r.setPlaceholder(this.detection.vaultName||"Obsidian").setValue(o.title).onChange(s=>{o.title=s})),new ee.Setting(t).setName(a.showTitle).setDesc(a.showTitleDesc).addToggle(r=>r.setValue(o.showTitle).onChange(s=>{o.showTitle=s})),new ee.Setting(t).setName(a.logo).setDesc(a.logoDesc).addText(r=>r.setPlaceholder("\u{1F525}").setValue(o.logo).onChange(s=>{o.logo=s})),new ee.Setting(t).setName(a.themeColor).setDesc(a.themeColorDesc).addDropdown(r=>{let s=d().setup.vault.themeColorOptions;r.addOption("none",s.none),r.addOption("icon",s.icon),r.addOption("title",s.title),r.addOption("both",s.both),r.setValue(o.themeColorTarget).onChange(i=>{o.themeColorTarget=i})}),new ee.Setting(t).setName(a.showSearch).setDesc(a.showSearchDesc).addToggle(r=>r.setValue(o.showSearch).onChange(s=>{o.showSearch=s}))}renderLookStep(t){let a=d().setup.look,o=this.answers;if(t.createDiv({cls:"hearth-setup-grouplabel",text:a.surfaceHeading}),this.optionGrid(t,Zl,r=>({icon:d().setup.surfaces[r].icon,name:d().setup.surfaces[r].name,desc:d().setup.surfaces[r].desc,selected:o.surface===r}),r=>{o.surface=r,this.renderWizard()}),t.createDiv({cls:"hearth-setup-grouplabel",text:a.backgroundHeading}),this.optionGrid(t,ed,r=>({icon:d().setup.backgrounds[r].icon,name:d().setup.backgrounds[r].name,desc:d().setup.backgrounds[r].desc,selected:o.background===r}),r=>{o.background=r,this.renderWizard()}),o.background==="color"&&new ee.Setting(t).setName(a.color).setDesc(a.colorDesc).addColorPicker(r=>r.setValue(o.backgroundColor).onChange(s=>{o.backgroundColor=s})),o.background==="weather"){let r=qt(o.skyValue);t.createDiv({cls:"hearth-setup-note",text:a.weatherDesc}),na(t,{current:r,onChange:s=>{o.skyValue=s?ea(s):""},rerender:()=>this.renderWizard(),disabled:this.plugin.settings.disableExternalCalls,session:this.placeSession,suggestions:Gt(this.plugin.settings)})}o.background!=="none"&&new ee.Setting(t).setName(a.layout).setDesc(a.layoutDesc).addDropdown(r=>{r.addOption("full",a.layoutFull),r.addOption("banner",a.layoutBanner),r.setValue(o.backgroundLayout).onChange(s=>{o.backgroundLayout=s})}),new ee.Setting(t).setName(a.compact).setDesc(a.compactDesc).addToggle(r=>r.setValue(o.compact).onChange(s=>{o.compact=s}))}renderPurposeStep(t){let a=this.answers;this.optionGrid(t,Ql,r=>({icon:Xl[r],name:d().setup.purposes[r].name,desc:d().setup.purposes[r].desc,selected:a.purposes.includes(r)}),r=>{a.purposes=a.purposes.includes(r)?a.purposes.filter(s=>s!==r):[...a.purposes,r],this.renderWizard()},"is-multi");let o=bo(a,this.detection,r=>`preview-${r}`).length;t.createDiv({cls:"hearth-setup-note",text:d().setup.purpose.count(o)})}renderIntegrationsStep(t){let a=d().setup.integrations,o=this.answers;t.createDiv({cls:"hearth-setup-note",text:a.lead});for(let s of this.detection.integrations){let i=new ee.Setting(t).setName(s.name).setDesc(this.integrationEffect(s)).addToggle(l=>l.setValue(o.integrations.includes(s.id)).onChange(c=>{o.integrations=c?[...o.integrations,s.id]:o.integrations.filter(u=>u!==s.id),this.renderWizard()}));i.settingEl.addClass("hearth-setup-integration"),s.recommended&&i.nameEl.createSpan({cls:"hearth-setup-badge",text:a.recommended})}let r=this.detection.taskNotes;if(r&&o.integrations.includes("tasknotes")){let s=t.createDiv("hearth-setup-detected");s.createDiv({cls:"hearth-setup-detected-title",text:a.taskNotesTitle});let i=s.createDiv("hearth-setup-detected-list"),l=(u,h)=>{let p=i.createDiv("hearth-setup-detected-row");p.createSpan({cls:"hearth-setup-detected-key",text:u}),p.createSpan({cls:"hearth-setup-detected-value",text:h})};l(a.taskNotesStatus,r.fields.status),l(a.taskNotesDue,r.fields.due),l(a.taskNotesPriority,r.fields.priority);let c=r.statuses.filter(u=>u.isCompleted).map(u=>u.label);l(a.taskNotesDone,c.length?c.join(", "):a.taskNotesDoneNone)}}integrationEffect(t){return d().setup.integrations.effects[t.id]}renderBehaviourStep(t){let a=d().setup.behaviour,o=this.answers;new ee.Setting(t).setName(a.openOnStartup).setDesc(a.openOnStartupDesc).addToggle(r=>r.setValue(o.openOnStartup).onChange(s=>{o.openOnStartup=s})),new ee.Setting(t).setName(a.replaceNewTabs).setDesc(a.replaceNewTabsDesc).addToggle(r=>r.setValue(o.replaceNewTabs).onChange(s=>{o.replaceNewTabs=s})),new ee.Setting(t).setName(a.focusSearch).setDesc(a.focusSearchDesc).addToggle(r=>r.setValue(o.focusSearchOnOpen).onChange(s=>{o.focusSearchOnOpen=s})),new ee.Setting(t).setName(a.openIn).setDesc(a.openInDesc).addDropdown(r=>{let s=d().settings.behaviour.openInModes;for(let i of et)r.addOption(i,s[i]);r.setValue(o.openIn).onChange(i=>{o.openIn=i})})}renderFinishStep(t){let a=d().setup.finish,o=this.answers,r=bo(o,this.detection,s=>`preview-${s}`);if(this.renderCustomizeCallout(t),r.length===0)t.createDiv({cls:"hearth-setup-note",text:a.empty});else{this.renderBoardPreview(t,r);let s=t.createDiv("hearth-setup-plan");for(let i of r){let l=s.createDiv("hearth-setup-plan-row");l.createSpan({cls:"hearth-setup-plan-name",text:cf(i)}),l.createSpan({cls:"hearth-setup-plan-why",text:OT(i)})}}this.options.forceNewDashboard?t.createDiv({cls:"hearth-setup-note is-safe",text:a.targetForcedNew}):new ee.Setting(t).setName(a.target).setDesc(a.targetDesc).addDropdown(s=>{s.addOption("replace",a.targetReplace),s.addOption("new",a.targetNew),s.setValue(o.target).onChange(i=>{o.target=i})}),new ee.Setting(t).setName(a.name).setDesc(a.nameDesc).addText(s=>s.setPlaceholder("Home").setValue(o.dashboardName).onChange(i=>{o.dashboardName=i}))}renderCustomizeCallout(t){let a=d().setup.finish,o=t.createDiv("hearth-setup-callout"),r=o.createDiv("hearth-setup-callout-head");(0,ee.setIcon)(r.createSpan("hearth-setup-callout-icon"),"sliders-horizontal"),r.createSpan({cls:"hearth-setup-callout-title",text:a.calloutTitle}),o.createEl("p",{cls:"hearth-setup-callout-text",text:a.calloutLead}),o.createEl("p",{cls:"hearth-setup-callout-text",text:a.calloutBody}),o.createDiv({cls:"hearth-setup-callout-hint",text:a.calloutHint})}renderBoardPreview(t,a){let o=a.reduce((s,i)=>Math.max(s,i.card.y+i.card.h),0),r=t.createDiv("hearth-setup-preview");r.style.gridTemplateColumns=`repeat(${RT}, 1fr)`,r.style.gridTemplateRows=`repeat(${Math.max(1,o)}, 1fr)`;for(let s of a){let i=r.createDiv("hearth-setup-preview-card");i.style.gridColumn=`${s.card.x+1} / span ${s.card.w}`,i.style.gridRow=`${s.card.y+1} / span ${s.card.h}`,i.createSpan({cls:"hearth-setup-preview-label",text:cf(s)})}}optionGrid(t,a,o,r,s){let i=t.createDiv("hearth-setup-options");s&&i.addClass(s);for(let l of a){let c=o(l),u=i.createDiv("hearth-setup-option");u.toggleClass("is-selected",c.selected),(0,ee.setIcon)(u.createSpan("hearth-setup-option-icon"),c.icon);let h=u.createDiv("hearth-setup-option-text");h.createDiv({cls:"hearth-setup-option-name",text:c.name}),h.createDiv({cls:"hearth-setup-option-desc",text:c.desc});let p=()=>r(l);$(u,p,c.name),u.setAttribute("aria-pressed",String(c.selected)),u.addEventListener("click",p)}}async finishSetup(){this.options.forceNewDashboard&&(this.answers.target="new");let t=nd(this.plugin.settings,this.answers,this.detection);this.finished=!0,this.plugin.settings.lastSeenVersion=this.plugin.manifest.version,await this.plugin.saveSettings(),this.plugin.refreshBrandIcons(),this.close(),new ee.Notice(d().setup.notice.done(t.cardCount)),await this.plugin.activateView()}};function cf(e){let n=d().setup.plan.names;return e.card.title||n[e.id]||e.id}function OT(e){return d().setup.plan.reasons[e.reason]??""}function da(e,n={}){new fs(e,n).open()}function od(e){return e.settings.setupStatus!=="pending"?!1:(da(e),!0)}var BT="https://github.com/carrot-tree/carrot-home",VT="https://github.com/carrot-tree/carrot-home/issues/new",_T="https://ko-fi.com/ondru",$T="hearth-layout.json",WT="hearth-settings.json",uf=[{id:"appearance",icon:"palette"},{id:"search",icon:"search"},{id:"dashboard",icon:"layout-dashboard"},{id:"behaviour",icon:"settings-2"},{id:"integrations",icon:"plug"},{id:"backup",icon:"archive"},{id:"about",icon:"info"}],UT=[{id:"lookFeel",tabs:["appearance","dashboard"]},{id:"howItWorks",tabs:["search","behaviour"]},{id:"data",tabs:["integrations","backup"]},{id:"etc",tabs:["about"]}],hf="hearth-settings-tab",ca=class ca extends L.PluginSettingTab{constructor(t,a){super(t,a);this.placeSession={};this.renderTarget=null;this.revealSectionTitle=null;this.plugin=a,this.warnOnBaseMemberShadowing()}warnOnBaseMemberShadowing(){let t=Object.getPrototypeOf(ca.prototype);if(t)for(let a of Object.getOwnPropertyNames(ca.prototype))!ca.INTENDED_OVERRIDES.has(a)&&a in t&&console.error(`Carrot Home: HomeSettingTab.${a} shadows an internal Obsidian SettingTab member and will break settings rendering \u2014 rename it (see issue #52)`)}async save(){await this.plugin.saveSettings()}promptInstallOmnisearch(){let t=createFragment();t.appendText(d().settings.appearance.omnisearchMissing+" ");let a=t.createEl("a",{text:d().settings.appearance.omnisearchInstallLink,href:`obsidian://show-plugin?id=${Lt}`});a.addEventListener("click",o=>{o.preventDefault(),window.open(a.href)}),new L.Notice(t,1e4)}getSettingDefinitions(){return [{name:this.plugin.manifest.name,searchable:!1,render:t=>{let a=t.settingEl;return a.empty(),a.addClass("hearth-settings-host"),this.renderTarget=a,this.renderInto(a),()=>{this.renderTarget===a&&(this.renderTarget=null)}}}]}display(){this.renderTarget=this.containerEl,this.renderInto(this.containerEl)}rerender(){this.renderInto(this.renderTarget??this.containerEl)}renderInto(t){t.empty(),t.addClass("hearth-settings");try{let a=this.activeRoute();if(a==="index"){this.renderIndex(t);return}this.fileDatalist(t),this.renderCategoryHead(t,a);let o=t.createDiv("hearth-settings-tabbody");try{this.renderTabSections(o,a)}catch(r){o.empty(),this.renderError(o,d().settings.tabs[a],r)}}catch(a){this.renderError(t,"Carrot Home",a)}}renderError(t,a,o){console.error(`Carrot Home: the "${a}" settings section failed to render`,o);let r=t.createDiv("hearth-settings-error");(0,L.setIcon)(r.createSpan("hearth-settings-error-icon"),"alert-triangle");let s=r.createDiv("hearth-settings-error-text");s.createDiv({cls:"hearth-settings-error-title",text:d().settings.sectionError(a)}),s.createDiv({cls:"hearth-settings-error-hint",text:d().settings.sectionErrorHint})}activeRoute(){let t=this.app.loadLocalStorage(hf);return uf.some(a=>a.id===t)?t:"index"}navigate(t){this.app.saveLocalStorage(hf,t),this.rerender()}renderIndex(t){let a=d().settings,o=t.createDiv("hearth-settings-index-head");o.createDiv({cls:"hearth-settings-index-title",text:this.plugin.manifest.name}),o.createDiv({cls:"hearth-settings-index-sub",text:a.indexSub});for(let r of UT){t.createDiv({cls:"hearth-settings-index-grouplabel",text:a.indexGroups[r.id]});let s=t.createDiv("hearth-settings-index-rows");for(let i of r.tabs){let l=uf.find(c=>c.id===i);l&&this.indexRow(s,l)}}}indexRow(t,a){let o=d().settings,r=o.tabs[a.id],s=t.createDiv("hearth-settings-index-row"),i=()=>this.navigate(a.id);$(s,i,r),(0,L.setIcon)(s.createSpan("hearth-settings-index-glyph"),a.icon);let l=s.createDiv("hearth-settings-index-rowtext");l.createDiv({cls:"hearth-settings-index-rowname",text:r}),l.createDiv({cls:"hearth-settings-index-rowdesc",text:o.tabDescs[a.id]}),(0,L.setIcon)(s.createSpan("hearth-settings-index-go"),"chevron-right"),s.addEventListener("click",i)}renderCategoryHead(t,a){let o=d().settings,r=t.createDiv("hearth-settings-back"),s=()=>this.navigate("index");$(r,s,o.backToIndex),(0,L.setIcon)(r.createSpan("hearth-settings-back-icon"),"chevron-left"),r.createSpan({text:this.plugin.manifest.name}),r.addEventListener("click",s),t.createDiv({cls:"hearth-settings-page-title",text:o.tabs[a]}),t.createDiv({cls:"hearth-settings-page-desc",text:o.tabDescs[a]})}renderTabSections(t,a){let o=d().settings;switch(a){case"appearance":this.section(t,o.sections.lowPower,o.sections.lowPowerDesc,r=>this.lowPowerSection(r)),this.section(t,o.sections.home,o.sections.homeDesc,r=>this.homeSection(r)),this.section(t,o.background.heading,o.background.headingDesc,r=>this.backgroundSection(r));break;case"search":this.section(t,o.sections.searchBar,o.sections.searchBarDesc,r=>this.searchBarSection(r)),this.section(t,o.filters.heading,o.filters.headingDesc,r=>this.filtersSection(r));break;case"dashboard":this.section(t,o.sections.grid,o.sections.gridDesc,r=>this.gridSection(r)),this.section(t,o.sections.dashboardControls,o.sections.dashboardControlsDesc,r=>this.dashboardControlsSection(r)),this.section(t,o.sections.cardSurface,o.sections.cardSurfaceDesc,r=>this.cardSurfaceSection(r)),new L.Setting(t).setName(o.dashboard.cards).setDesc(o.dashboard.cardsDesc);break;case"behaviour":this.section(t,o.sections.startup,o.sections.startupDesc,r=>this.startupSection(r)),this.section(t,o.sections.opening,o.sections.openingDesc,r=>this.openingSection(r)),this.section(t,o.sections.mobileMode,o.sections.mobileModeDesc,r=>this.mobileModeSection(r)),this.section(t,o.mobileActions.heading,o.mobileActions.headingDesc,r=>this.mobileActionsSection(r)),this.section(t,o.sections.privacy,o.sections.privacyDesc,r=>this.privacySection(r));break;case"integrations":this.section(t,o.integrations.heading,o.integrations.headingDesc,r=>this.integrationsCatalogue(r)),this.section(t,o.tasks.heading,o.tasks.headingDesc,r=>this.tasksSection(r)),this.section(t,o.fileIcons.heading,o.fileIcons.headingDesc,r=>this.fileIconsSection(r));break;case"backup":this.section(t,o.layout.heading,o.layout.headingDesc,r=>this.layoutSection(r));break;case"about":this.aboutSection(t);break}}fileDatalist(t){let a=t.createEl("datalist",{attr:{id:"carrot-file-list"}});for(let o of this.app.vault.getFiles())a.createEl("option",{attr:{value:o.path}})}section(t,a,o,r){let s=typeof o=="string"?o:void 0,i=typeof o=="function"?o:r,l=t.createDiv("hearth-section"),c=l.createDiv("hearth-section-head");c.createDiv({cls:"hearth-section-title",text:a}),s&&c.createDiv({cls:"hearth-section-desc",text:s});let u=l.createDiv("hearth-section-body");try{i(u)}catch(h){u.empty(),this.renderError(u,a,h)}this.revealSectionTitle===a&&(this.revealSectionTitle=null,window.requestAnimationFrame(()=>l.scrollIntoView({block:"start",behavior:"smooth"})))}addSliderReset(t,a,o){t.addExtraButton(r=>r.setIcon("rotate-ccw").setTooltip(d().settings.resetSlider).onClick(async()=>{let s=je[o];this.plugin.settings[o]=s,a.setValue(s),await this.save()}))}addTextReset(t,a,o){t.addExtraButton(r=>r.setIcon("rotate-ccw").setTooltip(d().settings.resetField).onClick(async()=>{let s=je[o];this.plugin.settings[o]=s,a.setValue(s),await this.save()}))}homeSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.appearance.showTitle).setDesc(d().settings.appearance.showTitleDesc).addToggle(i=>i.setValue(a.showTitle).onChange(async l=>{a.showTitle=l,await this.save()})),new L.Setting(t).setName(d().settings.appearance.showSearch).setDesc(d().settings.appearance.showSearchDesc).addToggle(i=>i.setValue(a.showSearch).onChange(async l=>{a.showSearch=l,await this.save()}));let o=new L.Setting(t).setName(d().settings.appearance.title).setDesc(d().settings.appearance.titleDesc);o.addText(i=>{i.setValue(a.title).onChange(async l=>{a.title=l,await this.save()}),this.addTextReset(o,i,"title")});let r=new L.Setting(t).setName(d().settings.appearance.logo).setDesc(d().settings.appearance.logoDesc);r.addText(i=>{i.setValue(a.logo).onChange(async l=>{a.logo=l,await this.save()}),this.addTextReset(r,i,"logo")}),Ln(new L.Setting(t).setName(d().settings.appearance.logoIcon).setDesc(d().settings.appearance.logoIconDesc),this.app,a.logoIcon,i=>{a.logoIcon=i,this.save()}),Ln(new L.Setting(t).setName(d().settings.appearance.tabIcon).setDesc(d().settings.appearance.tabIconDesc),this.app,a.tabIcon,i=>{a.tabIcon=i,this.save().then(()=>this.plugin.refreshBrandIcons())}),new L.Setting(t).setName(d().settings.appearance.themeColorTarget).setDesc(d().settings.appearance.themeColorTargetDesc).addDropdown(i=>i.addOption("none",d().settings.appearance.themeColorNone).addOption("icon",d().settings.appearance.themeColorIcon).addOption("title",d().settings.appearance.themeColorTitle).addOption("both",d().settings.appearance.themeColorBoth).setValue(a.themeColorTarget).onChange(async l=>{a.themeColorTarget=l,await this.save(),this.plugin.refreshBrandIcons()}));let s=new L.Setting(t).setName(d().settings.appearance.contentWidth).setDesc(d().settings.appearance.contentWidthDesc);s.addSlider(i=>{i.setLimits(700,1600,20).setValue(a.maxWidth).setDynamicTooltip().onChange(async l=>{a.maxWidth=l,await this.save()}),this.addSliderReset(s,i,"maxWidth")})}searchBarSection(t){let a=this.plugin.settings,o=new L.Setting(t).setName(d().settings.appearance.searchPlaceholder);o.addText(r=>{r.setValue(a.searchPlaceholder).onChange(async s=>{a.searchPlaceholder=s,await this.save()}),this.addTextReset(o,r,"searchPlaceholder")}),new L.Setting(t).setName(d().settings.appearance.searchContents).setDesc(d().settings.appearance.searchContentsDesc).addToggle(r=>r.setValue(a.searchContents).onChange(async s=>{a.searchContents=s,await this.save()})),new L.Setting(t).setName(d().settings.appearance.searchEngine).setDesc(d().settings.appearance.searchEngineDesc).addDropdown(r=>{r.addOption("builtin",d().settings.appearance.searchEngineBuiltin).addOption("omnisearch",d().settings.appearance.searchEngineOmnisearch).setValue(a.searchEngine).onChange(async s=>{let i=s;if(i==="omnisearch"&&!So(this.plugin.app)){this.promptInstallOmnisearch(),r.setValue("builtin"),a.searchEngine="builtin",await this.save();return}a.searchEngine=i,await this.save()})}),new L.Setting(t).setName(d().settings.appearance.showNewNoteButton).setDesc(d().settings.appearance.showNewNoteButtonDesc).addToggle(r=>r.setValue(a.showNewNoteButton).onChange(async s=>{a.showNewNoteButton=s,await this.save()})),new L.Setting(t).setName(d().settings.appearance.newNoteButtonMode).setDesc(d().settings.appearance.newNoteButtonModeDesc).addDropdown(r=>{r.addOption("newNote",d().settings.appearance.newNoteButtonModeNewNote).addOption("searchOnline",d().settings.appearance.newNoteButtonModeSearchOnline).setValue(a.newNoteButtonMode).onChange(async s=>{a.newNoteButtonMode=s,await this.save()})})}lowPowerSection(t){let a=this.plugin.settings,o=d().settings.lowPower;if(new L.Setting(t).setName(o.enable).setDesc(o.enableDesc).addToggle(l=>l.setValue(a.lowPower).onChange(async c=>{a.lowPower=c,await this.save(),this.rerender()})),!a.lowPower)return;let r=new L.Setting(t).setName(o.color).setDesc(o.colorDesc);r.addText(l=>{l.setPlaceholder(va).setValue(a.lowPowerBackgroundColor).onChange(async c=>{a.lowPowerBackgroundColor=c,await this.save()}),this.addTextReset(r,l,"lowPowerBackgroundColor")});let s=new L.Setting(t).setName(o.effects);s.settingEl.addClass("hearth-setting-note");let i=s.descEl.createEl("ul",{cls:"hearth-setting-note-list"});for(let l of[o.effectBackground,o.effectFrost,o.effectMotion,o.effectRefresh,o.effectLiveRefresh,o.effectClock,o.effectSlideshow])i.createEl("li",{text:l})}lowPowerOverrideNote(t){if(!this.plugin.settings.lowPower)return;t.addClass("hearth-settings-overridden");let a=new L.Setting(t).setDesc(d().settings.lowPower.overridden);a.settingEl.addClass("hearth-setting-note");let o=createSpan("hearth-setting-note-icon");(0,L.setIcon)(o,"gauge"),a.descEl.prepend(o)}backgroundSection(t){let a=this.plugin.settings;if(this.lowPowerOverrideNote(t),new L.Setting(t).setName(d().settings.background.type).setDesc(d().settings.background.typeDesc).addDropdown(o=>{Object.keys(d().settings.background.labels).forEach(r=>{o.addOption(r,d().settings.background.labels[r])}),o.setValue(a.backgroundKind).onChange(r=>{a.backgroundKind=r,r==="weather"&&a.backgroundOpacity<=.5&&(a.backgroundOpacity=1),this.save(),this.rerender()})}),a.backgroundKind==="weather"&&this.weatherBackgroundSection(t),a.backgroundKind!=="none"&&a.backgroundKind!=="default"&&a.backgroundKind!=="weather"){let o=a.backgroundKind==="color"?d().settings.background.valueColorDesc:a.backgroundKind==="image"?d().settings.background.valueImageDesc:d().settings.background.valueUrlDesc,r=new L.Setting(t).setName(d().settings.background.value).setDesc(o);r.addText(s=>{s.setValue(a.backgroundValue).onChange(async i=>{a.backgroundValue=i,await this.save()}),this.addTextReset(r,s,"backgroundValue")}),a.backgroundKind==="image"&&r.controlEl.querySelector("input")?.setAttribute("list","carrot-file-list")}if(a.backgroundKind!=="none"){let o=new L.Setting(t).setName(d().settings.background.opacity).setDesc(d().settings.background.opacityDesc);o.addSlider(s=>{s.setLimits(0,1,.05).setValue(a.backgroundOpacity).setDynamicTooltip().onChange(async i=>{a.backgroundOpacity=i,await this.save()}),this.addSliderReset(o,s,"backgroundOpacity")});let r=new L.Setting(t).setName(d().settings.background.blur).setDesc(d().settings.background.blurDesc);r.addSlider(s=>{s.setLimits(0,40,1).setValue(a.backgroundBlur).setDynamicTooltip().onChange(async i=>{a.backgroundBlur=i,await this.save()}),this.addSliderReset(r,s,"backgroundBlur")}),this.bannerSection(t)}}bannerSection(t){let a=this.plugin.settings,o=d().settings.background;if(new L.Setting(t).setName(o.layout).setDesc(o.layoutDesc).addDropdown(s=>{Object.keys(o.layoutLabels).forEach(i=>{s.addOption(i,o.layoutLabels[i])}),s.setValue(a.backgroundLayout).onChange(i=>{a.backgroundLayout=i,i==="banner"&&(a.backgroundOpacity<=.5&&(a.backgroundOpacity=1),a.backgroundBlur>0&&(a.backgroundBlur=0)),this.save(),this.rerender()})}),a.backgroundLayout!=="banner")return;let r=new L.Setting(t).setName(o.bannerHeight).setDesc(o.bannerHeightDesc);r.addSlider(s=>{s.setLimits(Ca,Da,10).setValue(dt(a.bannerHeight)).setDynamicTooltip().onChange(async i=>{a.bannerHeight=i,await this.save()}),this.addSliderReset(r,s,"bannerHeight")}),new L.Setting(t).setName(o.bannerFade).setDesc(o.bannerFadeDesc).addToggle(s=>s.setValue(a.bannerFade!==!1).onChange(async i=>{a.bannerFade=i,await this.save()})),new L.Setting(t).setName(o.bannerFullWidth).setDesc(o.bannerFullWidthDesc).addToggle(s=>s.setValue(a.bannerFullWidth===!0).onChange(async i=>{a.bannerFullWidth=i,await this.save()}))}weatherBackgroundSection(t){let a=this.plugin.settings,o=d().settings.background,r=qt(a.backgroundValue);new L.Setting(t).setName(o.weatherHeading).setHeading(),t.createDiv({cls:"setting-item-description hearth-setting-note",text:r?o.weatherDesc:`${o.weatherNoPlace} ${o.weatherDesc}`}),na(t,{current:r,onChange:s=>{a.backgroundValue=s?ea(s):"",this.save()},rerender:()=>this.rerender(),disabled:a.disableExternalCalls,session:this.placeSession,suggestions:Gt(a)}),new L.Setting(t).setName(o.skyAnimate).setDesc(o.skyAnimateDesc).addToggle(s=>s.setValue(a.backgroundSkyAnimate!==!1).onChange(async i=>{a.backgroundSkyAnimate=i?void 0:!1,await this.save()}))}startupSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.behaviour.openOnStartup).setDesc(d().settings.behaviour.openOnStartupDesc).addToggle(o=>o.setValue(a.openOnStartup).onChange(async r=>{a.openOnStartup=r,await this.save()})),new L.Setting(t).setName(d().settings.behaviour.replaceNewTabs).setDesc(d().settings.behaviour.replaceNewTabsDesc).addToggle(o=>o.setValue(a.replaceNewTabs).onChange(async r=>{a.replaceNewTabs=r,await this.save()})),L.Platform.isMobile||new L.Setting(t).setName(d().settings.behaviour.focusSearchOnOpen).setDesc(d().settings.behaviour.focusSearchOnOpenDesc).addToggle(o=>o.setValue(a.focusSearchOnOpen).onChange(async r=>{a.focusSearchOnOpen=r,await this.save()})),new L.Setting(t).setName(d().settings.behaviour.liveRefresh).setDesc(d().settings.behaviour.liveRefreshDesc).addToggle(o=>o.setValue(a.liveRefresh).onChange(async r=>{a.liveRefresh=r,await this.save()}))}openingSection(t){let a=this.plugin.settings,o=d().settings.behaviour.openInModes;new L.Setting(t).setName(d().settings.behaviour.openIn).setDesc(d().settings.behaviour.openInDesc).addDropdown(l=>{for(let c of et)l.addOption(c,o[c]);l.setValue(a.openIn).onChange(async c=>{a.openIn=c,await this.save()})});let r=d().settings.behaviour.openInSources,s={link:"linkDesc",search:"searchDesc",card:"cardDesc",newNote:"newNoteDesc"};for(let l of Eo)new L.Setting(t).setName(r[l]).setDesc(r[s[l]]).addDropdown(c=>{c.addOption("default",d().settings.behaviour.openInFollow);for(let u of et)c.addOption(u,o[u]);c.setValue(a.openInOverrides?.[l]??"default").onChange(async u=>{let h={...je.openInOverrides,...a.openInOverrides};h[l]=u,a.openInOverrides=h,await this.save()})});let i=d().settings.behaviour.openFromOutsideModes;new L.Setting(t).setName(d().settings.behaviour.openFromOutside).setDesc(d().settings.behaviour.openFromOutsideDesc).addDropdown(l=>{l.addOption("default",d().settings.behaviour.openInFollow),l.addOption("same",i.same),l.addOption("tab",i.tab),l.setValue(a.openFromOutside??"same").onChange(async c=>{a.openFromOutside=c,await this.save()})})}privacySection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.behaviour.disableExternalCalls).setDesc(d().settings.behaviour.disableExternalCallsDesc).addToggle(o=>o.setValue(a.disableExternalCalls).onChange(async r=>{a.disableExternalCalls=r,await this.save()}))}mobileModeSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.behaviour.mobileSearchOnly).setDesc(d().settings.behaviour.mobileSearchOnlyDesc).addToggle(o=>o.setValue(a.mobileSearchOnly).onChange(async r=>{a.mobileSearchOnly=r,await this.save()}))}mobileActionsSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.mobileActions.showActionBar).setDesc(d().settings.mobileActions.showActionBarDesc).addToggle(r=>r.setValue(a.showMobileActionBar).onChange(async s=>{a.showMobileActionBar=s,await this.save()}));let o=a.mobileActionButtons;o.forEach((r,s)=>{let i=new L.Setting(t).setClass("hearth-link-setting");i.addText(c=>c.setPlaceholder(d().settings.mobileActions.labelPlaceholder).setValue(r.label).onChange(async u=>{r.label=u,await this.save()})),i.addText(c=>c.setPlaceholder(d().settings.mobileActions.iconPlaceholder).setValue(r.icon).onChange(async u=>{r.icon=u,await this.save()})),i.addDropdown(c=>{Object.keys(d().editors.linkTypes).forEach(u=>{c.addOption(u,d().editors.linkTypes[u])}),c.setValue(r.type??"command").onChange(u=>{r.type=u,r.target="",this.save(),this.rerender()})});let l=r.target??"";(r.type??"command")==="command"?i.addButton(c=>{let u=l?this.app.commands.listCommands().find(h=>h.id===l):void 0;c.setButtonText(u?u.name:d().settings.mobileActions.pickCommand),c.setTooltip(l?d().settings.mobileActions.commandTooltip(l):d().settings.mobileActions.pickCommand),c.onClick(()=>{new It(this.app,h=>{r.type="command",r.target=h.id,r.label.trim()||(r.label=h.name),this.save(),this.rerender()}).open()})}):i.addText(c=>c.setPlaceholder(r.type==="url"?d().editors.links.targetUrl:d().editors.links.targetNote).setValue(l).onChange(async u=>{r.target=u,await this.save()})),i.addExtraButton(c=>c.setIcon("chevron-up").setTooltip(d().settings.mobileActions.moveUp).setDisabled(s===0).onClick(()=>this.moveMobileAction(o,s,s-1))),i.addExtraButton(c=>c.setIcon("chevron-down").setTooltip(d().settings.mobileActions.moveDown).setDisabled(s===o.length-1).onClick(()=>this.moveMobileAction(o,s,s+1))),i.addExtraButton(c=>c.setIcon("trash-2").setTooltip(d().settings.mobileActions.removeButton).onClick(async()=>{o.splice(s,1),await this.save(),this.rerender()}))}),new L.Setting(t).addButton(r=>r.setButtonText(d().settings.mobileActions.addButton).onClick(async()=>{o.push({id:`action-${Date.now().toString(36)}`,label:"",icon:"circle",type:"command",target:""}),await this.save(),this.rerender()})).addExtraButton(r=>r.setIcon("rotate-ccw").setTooltip(d().settings.mobileActions.resetDefaults).onClick(async()=>{a.mobileActionButtons=Es(),await this.save(),this.rerender()}))}moveMobileAction(t,a,o){if(o<0||o>=t.length)return;let[r]=t.splice(a,1);t.splice(o,0,r),this.save(),this.rerender()}integrationsCatalogue(t){carrotReadingKeyControls(this.plugin,t,true);let a=d().settings.integrations,o=["plugin","core","service"],r={plugin:"pluginDesc",core:"coreDesc",service:"serviceDesc"};for(let s of o){new L.Setting(t).setName(a.groups[s]).setDesc(a.groups[r[s]]).setHeading().settingEl.addClass("hearth-integration-group");for(let l of Xm(s))this.integrationRow(t,l)}}integrationRow(t,a){let o=d().settings.integrations,r=o.items[a.id],s=Qm(this.plugin.app,a),i=new L.Setting(t).setName(r.name).setDesc(r.desc);i.settingEl.addClass("hearth-integration-row");let l=i.nameEl.createSpan({cls:`hearth-integration-status is-${s}`,text:o.status[s]});if(l.setAttribute("aria-label",o.statusTooltip[s]),l.setAttribute("title",o.statusTooltip[s]),i.descEl.createDiv({cls:"hearth-integration-where",text:this.integrationWhereText(a)}),a.pluginId&&s==="missing"){i.addButton(c=>c.setButtonText(o.install).setTooltip(o.installTooltip).onClick(()=>window.open(`obsidian://show-plugin?id=${a.pluginId}`)));return}if(a.where.kind==="section"){let c=a.where.section;i.addButton(u=>u.setButtonText(o.goToSection).onClick(()=>{this.revealSectionTitle=this.integrationSectionTitle(c),this.rerender()}));return}if(a.where.kind==="tab"){let c=a.where.tab;i.addButton(u=>u.setButtonText(o.goToTab).onClick(()=>this.navigate(c)))}}integrationWhereText(t){let a=d().settings.integrations.where;switch(t.where.kind){case"section":return a.section;case"tab":return a.tab(d().settings.tabs[t.where.tab]);case"card":return a.card;case"pluginSettings":return a.pluginSettings;case"none":return a.none}}integrationSectionTitle(t){return t==="tasks"?d().settings.tasks.heading:d().settings.fileIcons.heading}tasksSection(t){let a=this.plugin.settings,o=new L.Setting(t).setName(d().settings.tasks.statusField).setDesc(d().settings.tasks.statusFieldDesc);o.addText(c=>{c.setValue(a.taskNotesStatusField).onChange(async u=>{a.taskNotesStatusField=u,await this.save()}),this.addTextReset(o,c,"taskNotesStatusField")});let r=new L.Setting(t).setName(d().settings.tasks.dueField).setDesc(d().settings.tasks.dueFieldDesc);r.addText(c=>{c.setValue(a.taskNotesDueField).onChange(async u=>{a.taskNotesDueField=u,await this.save()}),this.addTextReset(r,c,"taskNotesDueField")});let s=new L.Setting(t).setName(d().settings.tasks.priorityField).setDesc(d().settings.tasks.priorityFieldDesc);s.addText(c=>{c.setValue(a.taskNotesPriorityField).onChange(async u=>{a.taskNotesPriorityField=u,await this.save()}),this.addTextReset(s,c,"taskNotesPriorityField")});let i=new L.Setting(t).setName(d().settings.tasks.doneValue).setDesc(d().settings.tasks.doneValueDesc);if(i.addText(c=>{c.setValue(a.taskNotesDoneValue).onChange(async u=>{a.taskNotesDoneValue=u,await this.save()}),this.addTextReset(i,c,"taskNotesDoneValue")}),new L.Setting(t).setName(d().settings.tasks.fieldsEnable).setDesc(d().settings.tasks.fieldsEnableDesc).addToggle(c=>c.setValue(a.taskFieldsEnabled).onChange(async u=>{a.taskFieldsEnabled=u,await this.save(),this.rerender()})),!a.taskFieldsEnabled)return;let l=new L.Setting(t).setName(d().settings.tasks.fields).setDesc(d().settings.tasks.fieldsDesc);l.addButton(c=>c.setButtonText(d().editors.tasks.fieldsCustomize).onClick(()=>{new ja(this.app,null,a,a.taskFields,u=>{a.taskFields=u,this.save()}).open()})),l.addExtraButton(c=>c.setIcon("rotate-ccw").setTooltip(d().editors.tasks.fieldsReset).onClick(async()=>{a.taskFields=[],await this.save()}))}fileIconsSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.fileIcons.enable).setDesc(pd(this.plugin.app)?d().settings.fileIcons.enableDesc:d().settings.fileIcons.enableDescNoPlugin).addToggle(r=>r.setValue(a.customFileIcons).onChange(async s=>{a.customFileIcons=s,await this.save()}));let o=new L.Setting(t).setName(d().settings.fileIcons.property).setDesc(d().settings.fileIcons.propertyDesc);o.addText(r=>{r.setValue(a.iconizeIconProperty).onChange(async s=>{a.iconizeIconProperty=s,await this.save()}),this.addTextReset(o,r,"iconizeIconProperty")})}filtersSection(t){let a=this.plugin.settings,o=new Set(a.hiddenFilters);for(let r of be)new L.Setting(t).setName(ze(r)).addToggle(s=>s.setValue(!o.has(r.id)).onChange(async i=>{i?o.delete(r.id):o.add(r.id),a.hiddenFilters=Array.from(o),await this.save()}))}gridSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.dashboard.fitToPage).setDesc(d().settings.dashboard.fitToPageDesc).addToggle(o=>o.setValue(a.fitToPage).onChange(async r=>{a.fitToPage=r,await this.save()})),new L.Setting(t).setName(d().settings.dashboard.compact).setDesc(d().settings.dashboard.compactDesc).addToggle(o=>o.setValue(a.compact).onChange(async r=>{a.compact=r,await this.save()}))}dashboardControlsSection(t){let a=this.plugin.settings,o=d().settings.dashboard.visibilityOptions;new L.Setting(t).setName(d().settings.dashboard.arrangeButtonVisibility).setDesc(d().settings.dashboard.arrangeButtonVisibilityDesc).addDropdown(r=>{r.addOption("always",o.always).addOption("hover",o.hover).setValue(a.arrangeButtonVisibility==="hover"?"hover":"always").onChange(async s=>{a.arrangeButtonVisibility=s,await this.save()})}),new L.Setting(t).setName(d().settings.dashboard.dashboardSwitcherVisibility).setDesc(d().settings.dashboard.dashboardSwitcherVisibilityDesc).addDropdown(r=>{r.addOption("always",o.always).addOption("hover",o.hover).setValue(a.dashboardSwitcherVisibility==="hover"?"hover":"always").onChange(async s=>{a.dashboardSwitcherVisibility=s,await this.save()})})}cardSurfaceSection(t){let a=this.plugin.settings;this.lowPowerOverrideNote(t);let o=new L.Setting(t).setName(d().settings.dashboard.cardOpacity).setDesc(d().settings.dashboard.cardOpacityDesc);o.addSlider(l=>{l.setLimits(0,1,.05).setValue(a.cardOpacity).setDynamicTooltip().onChange(async c=>{a.cardOpacity=c,await this.save()}),this.addSliderReset(o,l,"cardOpacity")});let r=new L.Setting(t).setName(d().settings.dashboard.cardBlur).setDesc(d().settings.dashboard.cardBlurDesc);r.addSlider(l=>{l.setLimits(0,24,1).setValue(a.cardBlur).setDynamicTooltip().onChange(async c=>{a.cardBlur=c,await this.save()}),this.addSliderReset(r,l,"cardBlur")});let s=new L.Setting(t).setName(d().settings.dashboard.cardRadius).setDesc(d().settings.dashboard.cardRadiusDesc);s.addSlider(l=>{l.setLimits(0,je.cardRadius,1).setValue(a.cardRadius).setDynamicTooltip().onChange(async c=>{a.cardRadius=c,await this.save()}),this.addSliderReset(s,l,"cardRadius")});let i=new L.Setting(t).setName(d().settings.dashboard.cardBorderWidth).setDesc(d().settings.dashboard.cardBorderWidthDesc);i.addSlider(l=>{l.setLimits(0,nt,1).setValue(a.cardBorderWidth).setDynamicTooltip().onChange(async c=>{a.cardBorderWidth=c,await this.save()}),this.addSliderReset(i,l,"cardBorderWidth")})}layoutSection(t){let a=this.plugin.settings;new L.Setting(t).setName(d().settings.layout.export).setDesc(d().settings.layout.exportDesc).addButton(o=>this.exportButton(o,$T,()=>$m(a),d().notices.layoutExported)),new L.Setting(t).setName(d().settings.layout.import).setDesc(d().settings.layout.importDesc).addButton(o=>{o.buttonEl.addClass("hearth-danger-btn"),o.setButtonText(d().settings.layout.importButton).onClick(()=>this.importFromFile({title:d().settings.layout.importTitle,message:d().settings.layout.importMessage,apply:r=>jm(a,r),imported:d().notices.layoutImported}))}),new L.Setting(t).setName(d().settings.layout.exportSettings).setDesc(d().settings.layout.exportSettingsDesc).addButton(o=>this.exportButton(o,WT,()=>Wm(a),d().notices.settingsExported)),new L.Setting(t).setName(d().settings.layout.importSettings).setDesc(d().settings.layout.importSettingsDesc).addButton(o=>{o.buttonEl.addClass("hearth-danger-btn"),o.setButtonText(d().settings.layout.importButton).onClick(()=>this.importFromFile({title:d().settings.layout.importSettingsTitle,message:d().settings.layout.importSettingsMessage,apply:r=>Jm(a,r),imported:d().notices.settingsImported}))})}exportButton(t,a,o,r){t.setButtonText(d().settings.layout.exportButton),L.Platform.isMobile&&t.setTooltip(d().settings.layout.exportMobileTooltip),t.onClick(()=>{this.exportJson(a,o(),r)})}async exportJson(t,a,o){if(L.Platform.isMobile){try{await this.saveToVaultRoot(t,a),new L.Notice(d().notices.exportedToVault(t))}catch{new L.Notice(d().notices.exportFailed)}return}Jd(t,a),new L.Notice(o)}async saveToVaultRoot(t,a){let o=this.app.vault.getAbstractFileByPath(t);o instanceof L.TFile?await this.app.vault.modify(o,a):await this.app.vault.create(t,a)}async importFromFile(t){let a=await Qd();a!==null&&Ee(this.app,{title:t.title,message:t.message,confirmText:d().settings.layout.importButton,onConfirm:()=>{let o=t.apply(a);if(o){new L.Notice(d().notices.layoutImportError(o));return}this.save(),this.plugin.refreshBrandIcons(),this.rerender(),new L.Notice(t.imported)}})}aboutSection(t){let a=d().settings.about;this.section(t,a.heading,a.headingDesc,o=>{let r=this.plugin.settings.setupStatus!=="done";new L.Setting(o).setName(r?a.setup:a.setupAgain).setDesc(r?a.setupDesc:a.setupAgainDesc).addButton(s=>this.aboutButton(s,"wand-2",a.setupButton,()=>da(this.plugin,{forceNewDashboard:!0}))),new L.Setting(o).setName(a.whatsNew).setDesc(a.whatsNewDesc).addButton(s=>this.aboutButton(s,"sparkles",a.whatsNewButton,()=>this.plugin.showCarrotHomeWhatsNew())),new L.Setting(o).setName(a.github).setDesc(a.githubDesc).addButton(s=>this.linkButton(s,"github",a.githubButton,BT)),new L.Setting(o).setName(a.reportIssue).setDesc(a.reportIssueDesc).addButton(s=>this.linkButton(s,"bug",a.reportIssueButton,VT)),new L.Setting(o).setName(a.kofi).setDesc(a.kofiDesc).addButton(s=>{this.linkButton(s,"coffee",a.kofiButton,_T),s.buttonEl.addClass("hearth-kofi-btn")}),new L.Setting(o).setName(a.version(this.plugin.manifest.version)).setDesc(a.versionDesc)})}aboutButton(t,a,o,r,s){t.onClick(r),s&&t.setTooltip(s);let i=t.buttonEl;i.empty(),i.addClass("hearth-about-btn"),(0,L.setIcon)(i.createSpan("hearth-about-btn-icon"),a),i.createSpan({text:o})}linkButton(t,a,o,r){this.aboutButton(t,a,o,()=>window.open(r,"_blank"),r)}};ca.INTENDED_OVERRIDES=new Set(["constructor","display","hide","getSettingDefinitions","getControlValue","setControlValue"]);var gs=ca;var pf="audio-recorder",bs=class extends re.Plugin{constructor(){super(...arguments);this.isFirstRun=!1;this.seenActiveHomeLeaves=new WeakSet;this.liveRefreshDebounced=(0,re.debounce)(()=>this.runLiveRefresh(),600,!0)}async onload(){id(),await this.loadSettings(),(0,re.addIcon)(Vs,Zd),(0,re.addIcon)(_s,ec),(0,re.addIcon)("carrot","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><text x=\"50\" y=\"57\" font-size=\"96\" text-anchor=\"middle\" dominant-baseline=\"middle\">🥕</text></svg>"),this.registerView(Dt,o=>new En(o,this)),this.ribbonEl=this.addRibbonIcon(this.brandIconId(),d().ribbon.openHome,()=>this.activateView()),this.addCommand({id:"open-home",name:d().commands.openHome,callback:()=>this.activateView()}),this.addCommand({id:"new-note",name:d().commands.newNote,callback:()=>this.createNewNote()}),this.addCommand({id:"open-daily-note",name:d().commands.openDailyNote,callback:()=>this.openDailyNote()}),this.addCommand({id:"run-setup",name:d().commands.runSetup,callback:()=>da(this,{forceNewDashboard:!0})}),this.registerDashboardCommands(),this.addSettingTab(new gs(this.app,this)),this.registerEvent(this.app.workspace.on("active-leaf-change",o=>{this.maybeReplaceNewTab(o),this.maybeRefreshOnFocus(o)}));const refreshVaultCards=(0,re.debounce)(()=>{
   if(this.settings.liveRefresh&&!le(this.settings)&&typeof carrotWorkbenchCore==="function")this.refreshDataCards(carrotWorkbenchCore().dataKinds.filter(kind=>kind!=="tasks"));
 },600,true);
 for(const event of ["create","delete","rename","modify"])this.registerEvent(this.app.vault.on(event,refreshVaultCards));
@@ -737,10 +737,7 @@ let occurrenceDate=task.occurrenceDate??HhTNActionDate(taskNotes,task),input=con
  * control remains fixed so these shortcuts can never lock the user out of
  * dashboard editing. All other buttons are stored as ordinary plugin data. */
 ;(()=>{
-const HhDefaultToolbarActions=()=>[
-{id:"daily-note",label:"打开/创建今天的日记",icon:"calendar-days",commandId:"daily-notes",enabled:true},
-{id:"tasknotes-pomodoro",label:"打开 TaskNotes 番茄钟",icon:"timer",commandId:"tasknotes:open-pomodoro-view",enabled:true}
-];
+const HhDefaultToolbarActions=()=>[];
 function HhToolbarIcon(command){
 let value=`${command?.id??""} ${command?.name??""}`.toLowerCase();
 if(/daily|日记|today/.test(value))return"calendar-days";
@@ -1323,7 +1320,7 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
     expect(value[key], 'number', `${path}.${key}`);
     if (!Number.isFinite(value[key]) || value[key] < min || value[key] > max) fail(`${path}.${key} 超出可用范围`);
   }
-  const configObjects = ['reading','clock','tasks','calendar','schedule','stats','savedSearch','heatmap','calculator','rss','slideshow','jira','dataview','datacore','git','leafView','secondView','weather','pet','templater','feishuCalendar','feishuTasks','deptProjects','deptRecent'];
+  const configObjects = ['reading','clock','tasks','calendar','schedule','stats','savedSearch','heatmap','calculator','rss','slideshow','jira','dataview','datacore','git','leafView','secondView','weather','pet','templater','feishuCalendar','feishuTasks','deptProjects','deptRecent','wikiApproval'];
   function validateConfig(card, path) {
     for (const key of configObjects) if (own(card, key)) expect(card[key], 'object', `${path}.${key}`);
     for (const key of ['links','commands']) if (own(card, key)) {
@@ -1355,12 +1352,13 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
     }
     if (card.pet) fields(card.pet, {species:'string',name:'string'}, `${path}.pet`);
     if (card.feishuCalendar) fields(card.feishuCalendar, {view:'string'}, `${path}.feishuCalendar`);
-    if (card.feishuTasks) fields(card.feishuTasks, {viewMode:'string',focus:'string',tasklistGuid:'string'}, `${path}.feishuTasks`);
+    if (card.feishuTasks) fields(card.feishuTasks, {viewMode:'string',focus:'string',tasklistGuid:'string',completedLimit:'number'}, `${path}.feishuTasks`);
     if (card.deptProjects) fields(card.deptProjects, {departmentFolder:'string',viewMode:'string',sortBy:'string',showArchived:'boolean'}, `${path}.deptProjects`);
     if (card.deptRecent) {
       fields(card.deptRecent, {departmentFolder:'string',includeOverviews:'boolean',includeInactive:'boolean'}, `${path}.deptRecent`);
       numeric(card.deptRecent, 'count', `${path}.deptRecent`, 1, 200);
     }
+    if (card.wikiApproval) fields(card.wikiApproval, {inboxFolder:'string',stagingFolder:'string'}, `${path}.wikiApproval`);
   }
   function card(value, index = 0, path = `卡片 ${index + 1}`) {
     expect(value, 'object', path);
@@ -1679,7 +1677,7 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
 /* 2.2 workbench: local refresh without rebuilding the dashboard, 60s Feishu focus throttle,
  * and an optional title surface that never changes header measurements. */
 function carrotWorkbenchCore() {
-  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap', 'dept-projects', 'dept-recent'];
+  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap', 'dept-projects', 'dept-recent', 'wiki-approval'];
   const feishuKinds = ['feishu-calendar', 'feishu-tasks'];
   const FEISHU_FOCUS_THROTTLE_MS = 60_000;
   const titleMode = settings => ['auto', 'always', 'none'].includes(settings?.headerReadability) ? settings.headerReadability : 'none';
@@ -1731,11 +1729,11 @@ function carrotWorkbenchCore() {
     this.addCommand({ id: 'refresh-workbench-data', name: '刷新工作台数据', callback: () => this.refreshDataCards(core.dataKinds) });
     this.registerEvent(this.app.workspace.on('file-open', () => this.liveRefreshDebounced()));
     if (typeof this.app.metadataCache?.on === 'function') {
-      this.registerEvent(this.app.metadataCache.on('changed', () => this.refreshDataCards(['dept-projects', 'dept-recent'])));
+      this.registerEvent(this.app.metadataCache.on('changed', () => this.refreshDataCards(['dept-projects', 'dept-recent', 'wiki-approval'])));
     }
     if (typeof this.app.vault?.on === 'function') {
       for (const evt of ['create', 'delete', 'rename']) {
-        this.registerEvent(this.app.vault.on(evt, () => this.refreshDataCards(['dept-projects', 'dept-recent'])));
+        this.registerEvent(this.app.vault.on(evt, () => this.refreshDataCards(['dept-projects', 'dept-recent', 'wiki-approval'])));
       }
     }
     this.whenHomeLayoutReady(() => {
@@ -2181,7 +2179,7 @@ function carrotHomeBindTooltips(root) {
 
 /* SummitDesk branding, card picker pruning, zero-sample bootstrap, and card registration helper. */
 ;(() => {
-  const SUMMIT_DEFAULTS = {"title":"SummitDesk","showTitle":true,"logo":"","logoIcon":"","tabIcon":"","themeColorTarget":"none","showSearch":true,"searchPlaceholder":"","showNewNoteButton":true,"newNoteButtonMode":"newNote","searchContents":true,"searchEngine":"builtin","backgroundKind":"default","backgroundValue":"","backgroundOpacity":0.35,"backgroundBlur":2,"backgroundLayout":"full","bannerHeight":220,"bannerFade":true,"bannerFullWidth":false,"openOnStartup":true,"replaceNewTabs":true,"focusSearchOnOpen":false,"liveRefresh":false,"mobileSearchOnly":false,"showMobileActionBar":false,"mobileActionButtons":[{"id":"action-new-note","label":"新建笔记","icon":"plus","type":"command","target":"summit-desk:new-note"},{"id":"action-daily-note","label":"今日日记","icon":"calendar","type":"command","target":"summit-desk:open-daily-note"}],"disableExternalCalls":false,"openIn":"tab","openInOverrides":{"link":"default","search":"default","card":"default","newNote":"default"},"openFromOutside":"same","lowPower":false,"lowPowerBackgroundColor":"#4a4459","compact":false,"arrangeButtonVisibility":"always","dashboardSwitcherVisibility":"always","cardOpacity":0.5,"cardBlur":7,"cardRadius":14,"cardBorderWidth":1,"hiddenFilters":["bases","presentations","3d","spreadsheets"],"dashboards":[{"id":"dash-summit-daily","name":"日常工作台","cards":[{"kind":"clock","title":"","x":0,"y":0,"w":3,"h":2,"id":"card-sd-clock","fx":0,"fw":0.25,"fy":0,"fh":118,"clock":{"mode":"digital","hourFormat":"24"},"commands":[]},{"kind":"feishu-calendar","title":"飞书日历","x":0,"y":2,"w":3,"h":5,"id":"card-sd-feishu-calendar","fx":0,"fw":0.25,"fy":134,"fh":380,"feishuCalendar":{"view":"today"}},{"kind":"bookmarks","title":"书签","x":0,"y":7,"w":3,"h":3,"id":"card-sd-bookmarks","fx":0,"fw":0.25,"fy":530,"fh":210},{"kind":"recent","title":"最近打开","count":10,"x":0,"y":10,"w":3,"h":4,"id":"card-sd-recent","fx":0,"fw":0.25,"fy":756,"fh":320},{"kind":"feishu-tasks","title":"飞书任务","x":3,"y":0,"w":9,"h":14,"id":"card-sd-feishu-tasks","fx":0.265,"fw":0.735,"fy":0,"fh":1076,"feishuTasks":{"viewMode":"kanban","focus":"all","tasklistGuid":""}}],"fitToPage":false}],"activeDashboardId":"dash-summit-daily","pinnedCards":[],"gridColumns":12,"rowHeight":92,"favorites":[],"fitToPage":false,"customFileIcons":true,"iconizeIconProperty":"icon","maxWidth":1600,"lastSeenVersion":"0.1.0","setupStatus":"done","homeToolbarActions":[{"id":"daily-note","label":"打开/创建今天的日记","icon":"calendar-days","commandId":"daily-notes","enabled":true}],"headerReadability":"none"};
+  const SUMMIT_DEFAULTS = {"title":"SummitDesk","showTitle":true,"logo":"","logoIcon":"","tabIcon":"","themeColorTarget":"none","showSearch":true,"searchPlaceholder":"","showNewNoteButton":false,"newNoteButtonMode":"newNote","searchContents":true,"searchEngine":"builtin","backgroundKind":"default","backgroundValue":"","backgroundOpacity":0.35,"backgroundBlur":2,"backgroundLayout":"full","bannerHeight":220,"bannerFade":true,"bannerFullWidth":false,"openOnStartup":true,"replaceNewTabs":true,"focusSearchOnOpen":false,"liveRefresh":false,"mobileSearchOnly":false,"showMobileActionBar":false,"mobileActionButtons":[],"disableExternalCalls":false,"openIn":"tab","openInOverrides":{"link":"default","search":"default","card":"default","newNote":"default"},"openFromOutside":"same","lowPower":false,"lowPowerBackgroundColor":"#4a4459","compact":false,"arrangeButtonVisibility":"always","dashboardSwitcherVisibility":"always","cardOpacity":0.5,"cardBlur":7,"cardRadius":14,"cardBorderWidth":1,"hiddenFilters":["bases","presentations","3d","spreadsheets"],"dashboards":[{"id":"dash-summit-daily","name":"日常工作台","cards":[{"kind":"clock","title":"","x":0,"y":0,"w":3,"h":2,"id":"card-sd-clock","fx":0,"fw":0.27,"fy":0,"fh":108,"clock":{"mode":"digital","hourFormat":"24"},"commands":[]},{"kind":"feishu-calendar","title":"飞书日历","x":0,"y":2,"w":3,"h":4,"id":"card-sd-feishu-calendar","fx":0,"fw":0.27,"fy":120,"fh":304,"feishuCalendar":{"view":"today"}},{"kind":"recent","title":"最近打开","count":8,"x":0,"y":6,"w":3,"h":3,"id":"card-sd-recent","fx":0,"fw":0.27,"fy":436,"fh":204},{"kind":"feishu-tasks","title":"飞书任务","x":3,"y":0,"w":9,"h":9,"id":"card-sd-feishu-tasks","fx":0.285,"fw":0.715,"fy":0,"fh":640,"feishuTasks":{"viewMode":"agenda","focus":"all","tasklistGuid":"","completedLimit":5}}],"fitToPage":false},{"id":"dash-summit-approval","name":"审批中心","cards":[{"kind":"wiki-approval","title":"知识库入库审批中心","x":0,"y":0,"w":12,"h":9,"id":"card-sd-wiki-approval","fx":0,"fw":1,"fy":0,"fh":680,"wikiApproval":{}}],"fitToPage":false}],"activeDashboardId":"dash-summit-daily","pinnedCards":[],"gridColumns":12,"rowHeight":92,"favorites":[],"fitToPage":false,"customFileIcons":true,"iconizeIconProperty":"icon","maxWidth":1600,"lastSeenVersion":"0.1.0","setupStatus":"done","homeToolbarActions":[],"headerReadability":"none"};
   const SUMMIT_ICON_ID = 'summit-desk';
   const SUMMIT_ICON_SVG = '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 76 L38 30 L56 58 L70 40 L88 76 Z"/><path d="M8 84 H92"/><path d="M38 30 L45 41 L52 35"/></svg>';
   const KEEP_TEMPLATE_IDS = new Set([
@@ -3247,7 +3245,35 @@ function createFeishuTasksCore() {
     return a.summary.localeCompare(b.summary, 'zh-CN');
   }
 
-  function groupByKanbanUrgency(tasks, now = new Date()) {
+  function compareDoneTasks(a, b) {
+    const aDone = a.completedAtMs || 0;
+    const bDone = b.completedAtMs || 0;
+    if (aDone !== bDone) return bDone - aDone;
+    return a.summary.localeCompare(b.summary, 'zh-CN');
+  }
+
+  function finalizeDoneBucket(bucket, completedLimit = 5) {
+    bucket.items.sort(compareDoneTasks);
+    bucket.totalCount = bucket.items.length;
+    const cap = Number(completedLimit);
+    if (Number.isFinite(cap) && cap > 0 && bucket.items.length > cap) {
+      bucket.items = bucket.items.slice(0, cap);
+    }
+  }
+
+  function formatShortDue(dueDay, now = new Date()) {
+    if (!dueDay) return '设日期';
+    const nowDate = now instanceof Date ? now : new Date(now);
+    const todayDay = toLocalDayStr(nowDate);
+    if (dueDay === todayDay) return '今天';
+    if (dueDay === addDaysLocal(nowDate, 1)) return '明天';
+    if (dueDay === addDaysLocal(nowDate, -1)) return '昨天';
+    const curYear = String(nowDate.getFullYear());
+    if (dueDay.startsWith(curYear + '-')) return dueDay.slice(5);
+    return dueDay.slice(2);
+  }
+
+  function groupByKanbanUrgency(tasks, now = new Date(), { completedLimit = 5 } = {}) {
     const columns = [
       { id: 'overdue', title: '已逾期', items: [] },
       { id: 'today', title: '今天', items: [] },
@@ -3261,11 +3287,17 @@ function createFeishuTasksCore() {
       if (bucket === 'unplanned') map.later.items.push(task);
       else map[bucket].items.push(task);
     }
-    for (const col of columns) col.items.sort(compareTasks);
+    for (const col of columns) {
+      if (col.id === 'done') finalizeDoneBucket(col, completedLimit);
+      else {
+        col.items.sort(compareTasks);
+        col.totalCount = col.items.length;
+      }
+    }
     return columns;
   }
 
-  function groupByTasklistSections(tasks, tasklistGuid, sections = []) {
+  function groupByTasklistSections(tasks, tasklistGuid, sections = [], { completedLimit = 5 } = {}) {
     const columns = [];
     const byId = new Map();
     for (const sec of Array.isArray(sections) ? sections : []) {
@@ -3290,11 +3322,17 @@ function createFeishuTasksCore() {
         unsectioned.items.push(task);
       }
     }
-    for (const col of columns) col.items.sort(compareTasks);
+    for (const col of columns) {
+      if (col.id === 'done') finalizeDoneBucket(col, completedLimit);
+      else {
+        col.items.sort(compareTasks);
+        col.totalCount = col.items.length;
+      }
+    }
     return columns;
   }
 
-  function groupByAgenda(tasks, now = new Date()) {
+  function groupByAgenda(tasks, now = new Date(), { completedLimit = 5 } = {}) {
     const groups = [
       { id: 'overdue', title: '已逾期', items: [] },
       { id: 'today', title: '今天', items: [] },
@@ -3308,7 +3346,13 @@ function createFeishuTasksCore() {
       const bucket = classifyTask(task, now);
       map[bucket].items.push(task);
     }
-    for (const g of groups) g.items.sort(compareTasks);
+    for (const g of groups) {
+      if (g.id === 'done') finalizeDoneBucket(g, completedLimit);
+      else {
+        g.items.sort(compareTasks);
+        g.totalCount = g.items.length;
+      }
+    }
     return groups;
   }
 
@@ -3337,6 +3381,7 @@ function createFeishuTasksCore() {
     groupByKanbanUrgency,
     groupByTasklistSections,
     groupByAgenda,
+    formatShortDue,
     formatDuePayload
   };
 }
@@ -3731,10 +3776,12 @@ function ensureSummitFeishuServices(plugin) {
     let st = cardStateMap.get(card);
     if (!st) {
       const cfg = card?.feishuTasks || {};
+      const limitNum = Number(cfg.completedLimit);
       st = {
-        viewMode: cfg.viewMode === 'agenda' ? 'agenda' : 'kanban',
+        viewMode: cfg.viewMode === 'kanban' ? 'kanban' : 'agenda',
         focus: cfg.focus || 'all',
         tasklistGuid: cfg.tasklistGuid || '',
+        completedLimit: Number.isFinite(limitNum) && limitNum > 0 ? limitNum : 5,
         query: '',
         showQuickCreate: false,
         tasks: [],
@@ -3758,8 +3805,8 @@ function ensureSummitFeishuServices(plugin) {
         kind: 'feishu-tasks',
         title: '飞书任务',
         w: 9,
-        h: 12,
-        feishuTasks: { viewMode: 'kanban', focus: 'all', tasklistGuid: '' }
+        h: 9,
+        feishuTasks: { viewMode: 'agenda', focus: 'all', tasklistGuid: '', completedLimit: 5 }
       })
     }],
     liveness: { mode: 'static' },
@@ -3870,7 +3917,7 @@ function ensureSummitFeishuServices(plugin) {
 
       function renderTaskCard(parent, task) {
         const itemEl = parent.createDiv({
-          cls: `sd-task-item${task.done ? ' is-done' : ''}`,
+          cls: `sd-task-item sd-task-row-compact${task.done ? ' is-done' : ''}`,
           attr: { 'data-guid': task.guid, draggable: st.viewMode === 'kanban' && st.tasklistGuid ? 'true' : 'false' }
         });
         if (st.viewMode === 'kanban' && st.tasklistGuid) {
@@ -3900,15 +3947,14 @@ function ensureSummitFeishuServices(plugin) {
           }
         });
 
-        const content = itemEl.createDiv({ cls: 'sd-task-content' });
-        content.createDiv({ cls: 'sd-task-title', text: task.summary });
+        itemEl.createSpan({ cls: 'sd-task-title', text: task.summary, attr: { title: task.summary } });
 
-        const metaRow = content.createDiv({ cls: 'sd-task-meta' });
+        const rightSide = itemEl.createDiv({ cls: 'sd-task-right' });
         const overdue = tasksCore.isOverdue(task);
-        const dueBtn = metaRow.createEl('button', {
-          cls: `sd-due-badge${overdue ? ' is-overdue' : ''}${!task.dueDay ? ' is-empty' : ''}`,
-          text: task.dueDay || '设日期',
-          attr: { type: 'button' }
+        const dueBtn = rightSide.createEl('button', {
+          cls: `sd-due-badge sd-due-badge-compact${overdue ? ' is-overdue' : ''}${!task.dueDay ? ' is-empty' : ''}`,
+          text: tasksCore.formatShortDue(task.dueDay),
+          attr: { type: 'button', title: task.dueDay || '设置截止日期' }
         });
 
         let popover = null;
@@ -3948,13 +3994,20 @@ function ensureSummitFeishuServices(plugin) {
         });
 
         if (task.url) {
-          const extBtn = itemEl.createEl('button', {
+          const extBtn = rightSide.createEl('button', {
             cls: 'sd-icon-btn sd-task-ext',
             text: '↗',
             attr: { type: 'button', title: '在飞书中打开' }
           });
           extBtn.addEventListener('click', () => openExternalLink(task.url));
         }
+      }
+
+      function formatBucketCount(col) {
+        if (col.id === 'done' && col.totalCount > col.items.length) {
+          return `${col.items.length}/${col.totalCount}`;
+        }
+        return String(col.items.length);
       }
 
       function repaintBody() {
@@ -3964,17 +4017,23 @@ function ensureSummitFeishuServices(plugin) {
           query: st.query,
           tasklistGuid: st.tasklistGuid
         });
+        const now = new Date();
+        const opts = { completedLimit: st.completedLimit };
 
         if (st.viewMode === 'kanban') {
           const board = body.createDiv({ cls: 'sd-kanban-board' });
           const columns = st.tasklistGuid
-            ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections)
-            : tasksCore.groupByKanbanUrgency(filtered);
+            ? tasksCore.groupByTasklistSections(filtered, st.tasklistGuid, st.sections, opts)
+            : tasksCore.groupByKanbanUrgency(filtered, now, opts);
           for (const col of columns) {
             const colEl = board.createDiv({ cls: 'sd-kanban-col', attr: { 'data-col-id': col.id } });
             const colHead = colEl.createDiv({ cls: 'sd-kanban-col-head' });
             colHead.createSpan({ cls: 'sd-kanban-col-title', text: col.title });
-            colHead.createSpan({ cls: 'sd-badge-count', text: String(col.items.length) });
+            colHead.createSpan({
+              cls: 'sd-badge-count',
+              text: formatBucketCount(col),
+              attr: col.id === 'done' && col.totalCount > col.items.length ? { title: `仅显示最近 ${col.items.length} 条已完成（共 ${col.totalCount} 条）` } : {}
+            });
             const list = colEl.createDiv({ cls: 'sd-kanban-col-items' });
             if (st.tasklistGuid && col.id !== 'done') {
               colEl.addEventListener('dragover', (e) => { e.preventDefault(); colEl.classList.add('is-drag-over'); });
@@ -3999,15 +4058,15 @@ function ensureSummitFeishuServices(plugin) {
           }
         } else {
           const agenda = body.createDiv({ cls: 'sd-agenda-list' });
-          const groups = tasksCore.groupByAgenda(filtered);
+          const groups = tasksCore.groupByAgenda(filtered, now, opts);
           let hasAny = false;
           for (const g of groups) {
             if (!g.items.length) continue;
             hasAny = true;
             const sec = agenda.createDiv({ cls: 'sd-agenda-group' });
             const gHead = sec.createDiv({ cls: 'sd-agenda-group-head' });
-            gHead.createSpan({ text: g.title });
-            gHead.createSpan({ cls: 'sd-badge-count', text: String(g.items.length) });
+            gHead.createSpan({ text: g.id === 'done' && g.totalCount > g.items.length ? `${g.title}（最近 ${g.items.length}）` : g.title });
+            gHead.createSpan({ cls: 'sd-badge-count', text: formatBucketCount(g) });
             const list = sec.createDiv({ cls: 'sd-agenda-items' });
             for (const item of g.items) renderTaskCard(list, item);
           }
@@ -4153,16 +4212,25 @@ function ensureSummitFeishuServices(plugin) {
     },
     renderEditor(containerEl, editorModal) {
       const card = editorModal.card;
-      if (!card.feishuTasks) card.feishuTasks = { viewMode: 'kanban', focus: 'all', tasklistGuid: '' };
+      if (!card.feishuTasks) card.feishuTasks = { viewMode: 'agenda', focus: 'all', tasklistGuid: '', completedLimit: 5 };
       new re.Setting(containerEl)
         .setName('默认任务视图')
-        .setDesc('选择打开卡片时默认展示看板视图或日期清单视图。')
+        .setDesc('选择打开卡片时默认展示紧凑日期清单或看板视图。')
         .addDropdown((dd) => dd
+          .addOption('agenda', '日期清单（紧凑推荐）')
           .addOption('kanban', '看板')
-          .addOption('agenda', '日期清单')
-          .setValue(card.feishuTasks.viewMode || 'kanban')
+          .setValue(card.feishuTasks.viewMode || 'agenda')
           .onChange((val) => {
             card.feishuTasks.viewMode = val;
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('已完成展示上限')
+        .setDesc('仅保留最近 N 条已完成任务，节省首屏空间。')
+        .addText((t) => t
+          .setValue(String(card.feishuTasks.completedLimit ?? 5))
+          .onChange((val) => {
+            card.feishuTasks.completedLimit = Math.max(1, Math.min(50, Number(val) || 5));
             editorModal.opts.save();
           }));
       new re.Setting(containerEl)
@@ -4191,10 +4259,11 @@ function ensureSummitFeishuServices(plugin) {
 })();
 
 /* Pure Obsidian Wiki/LLM knowledge-base contract scanner, sorters, and Markdown/YAML generators. */
-const WIKI_EXCLUDED_DIRS = ['_收件箱', '_wiki', '.obsidian'];
+const WIKI_EXCLUDED_DIRS = ['_收件箱', '_待审批', '_原始归档', '_wiki', '.obsidian'];
 const PROJECT_STATUS_ORDER = ['进行中', '筹备中', '暂停', '已归档'];
 const KNOWLEDGE_TYPES = ['object', 'case', 'topic', 'decision', 'log', 'thought'];
 const VALIDITY_STATES = ['current', 'superseded', 'invalid'];
+const PROJECT_ATTACHMENT_EXTS = ['jpg', 'jpeg', 'png', 'pdf', 'txt'];
 
 function createWikiContractCore() {
   function pad2(n) { return String(n).padStart(2, '0'); }
@@ -4223,6 +4292,40 @@ function createWikiContractCore() {
   function isMarkdownFile(file) {
     if (!file || typeof file.path !== 'string') return false;
     return file.extension === 'md' || file.path.toLowerCase().endsWith('.md');
+  }
+
+  function getAttachmentExt(file) {
+    if (!file || typeof file.path !== 'string') return '';
+    const ext = file.extension ? String(file.extension).toLowerCase() : '';
+    if (ext) return ext.replace(/^\./, '');
+    const m = /\.([a-z0-9]+)$/i.exec(file.path);
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function isAttachmentFile(file) {
+    const ext = getAttachmentExt(file);
+    return PROJECT_ATTACHMENT_EXTS.includes(ext);
+  }
+
+  function fileNameOf(file) {
+    if (file?.name) return String(file.name);
+    return String(file?.path || '').split('/').pop() || '';
+  }
+
+  function isAttachmentLinked(att, overview) {
+    const links = Array.isArray(overview?.links)
+      ? overview.links
+      : Array.isArray(overview?.cache?.links)
+        ? overview.cache.links
+        : [];
+    const targetName = att.name.toLowerCase();
+    const targetBase = att.basename.toLowerCase();
+    const targetPath = att.path.toLowerCase();
+    return links.some((entry) => {
+      const link = String(entry?.link || entry || '').split('#')[0].split('|')[0].trim().toLowerCase();
+      if (!link) return false;
+      return link === targetName || link === targetBase || link === targetPath || link.endsWith('/' + targetName);
+    });
   }
 
   function getFrontmatter(file) {
@@ -4272,6 +4375,13 @@ function createWikiContractCore() {
       return true;
     });
 
+    const deptAttachments = list.filter((file) => {
+      if (isMarkdownFile(file)) return false;
+      if (!file?.path?.startsWith(prefix)) return false;
+      if (isExcludedPath(file.path)) return false;
+      return isAttachmentFile(file);
+    });
+
     const overviews = deptFiles.filter(f => safeStr(getFrontmatter(f).type) === 'project_overview');
 
     const projects = overviews.map((overview) => {
@@ -4308,6 +4418,25 @@ function createWikiContractCore() {
         })
         .sort((a, b) => b.sortMs - a.sortMs || a.basename.localeCompare(b.basename, 'zh-CN'));
 
+      const attachments = deptAttachments
+        .filter((f) => f.path.startsWith(projectDirPrefix))
+        .map((f) => {
+          const name = fileNameOf(f);
+          const ext = getAttachmentExt(f);
+          const basename = f.basename ? String(f.basename) : name.replace(/\.[^.]+$/, '');
+          return {
+            file: f,
+            path: f.path,
+            name,
+            basename,
+            ext,
+            mtime: Number(f?.stat?.mtime || 0)
+          };
+        })
+        .sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name, 'zh-CN'));
+
+      const unlinkedAttachments = attachments.filter(att => !isAttachmentLinked(att, overview));
+
       return {
         file: overview,
         overviewPath: overview.path,
@@ -4322,7 +4451,10 @@ function createWikiContractCore() {
         updated,
         sortMs,
         subNotes,
-        subNoteCount: subNotes.length
+        subNoteCount: subNotes.length,
+        attachments,
+        attachmentCount: attachments.length,
+        unlinkedAttachments
       };
     });
 
@@ -4389,23 +4521,25 @@ function createWikiContractCore() {
   function buildConventionsMarkdown() {
     return `# 知识库规范（Wiki & LLM 契约）
 
-> 本文件由 SummitDesk 初始化生成，定义个人/部门知识库的目录边界、Frontmatter 元数据契约与 LLM（Claudian）协作规则。
+> 本文件由 SummitDesk 初始化生成，定义知识库的目录边界、Frontmatter 元数据契约、项目附件规则与 Claudian 审批入库协议。
 
 ## 1. 目录边界与排除规则
 
-- \`_收件箱/\`：临时收件箱与未审核草稿区，**不进入正式项目与最近更新统计**。
-- \`_wiki/\`：存放本规范等系统元文档，**不进入业务项目扫描**。
+- \`_收件箱/\`：日常口述逐字稿、会议速记与碎片纯文字素材（\`.md\`/\`.txt\`），等待 Claudian 编译。
+- \`_待审批/\`：Claudian 生成的结构化 JSON 审批提案（\`<proposal_id>.json\`），由 SummitDesk「审批中心」渲染 Diff 与入库。**审批通过或拒绝后立即删除临时 JSON，并在 \`_wiki/log.md\` 记录归档。**
+- \`_原始归档/\`：已审批入库的原始 \`_收件箱/\` 素材归档处（被拒绝且选择归档的进入 \`_原始归档/已拒绝/\`）。
+- \`_wiki/\`：存放本规范 \`CONVENTIONS.md\` 与倒序操作日志 \`log.md\`。
 - \`.obsidian/\`：Obsidian 插件与工作区配置目录。
-- 任何笔记若包含 \`review_status: draft\`，均视为未定稿草稿，默认被仪表盘与知识问答忽略。
+- 以上 5 个系统目录以及任何 \`review_status: draft\` 笔记均不进入业务项目扫描。
 
-## 2. 项目总览页契约（\`type: project_overview\`）
+## 2. 项目总览页与附件约定（\`type: project_overview\`）
 
-每个部门目录下按项目建子目录，默认总览页为 \`<部门>/<项目>/_项目总览.md\`（也可按需重命名，只要保留 \`type: project_overview\`）：
+根目录直接按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下按项目建子目录，总览页默认命名为 \`<部门>/<项目>/_项目总览.md\`（支持自定义文件名，只要保留 \`type: project_overview\`）：
 
 \`\`\`yaml
 ---
 type: project_overview
-department: "社群部门"
+department: "社群"
 project: "会员成长体系"
 status: 进行中 # 进行中 | 筹备中 | 暂停 | 已归档
 pinned: false
@@ -4416,20 +4550,22 @@ updated: 2026-12-02
 ---
 \`\`\`
 
+- **项目附件（\`附件/\`）**：人工放入 \`<部门>/<项目>/附件/\` 的 \`.jpg\` / \`.png\` / \`.pdf\` / \`.txt\` 文件，须在 \`_项目总览.md\` 的 \`## 项目附件\` 小节与相关知识页中用 \`[[附件名.ext]]\` 建立双链。SummitDesk 部门卡片会自动检测未关联附件并提供一键同步。
+
 ## 3. 知识页分类与时效性（\`validity\`）
 
-具体知识页存放在所属项目目录下，遵循**单一主归属原则**（只归属一个主项目目录，跨项目关联通过 \`[[双链]]\` 表达）：
+具体知识页存放在所属项目目录下，遵循**单一主归属原则**（跨项目关联通过 \`[[双链]]\` 表达）：
 
 - \`type\` 可选值：\`object\`（对象/实体）、\`case\`（案例）、\`topic\`（专题/方法论）、\`decision\`（决策记录）、\`log\`（日志/复盘）、\`thought\`（思考/洞察）
 - \`validity\` 可选值：
   - \`current\`：当前有效（默认）
-  - \`superseded\`：已被新结论/新方案替代（请在正文标注替代去向，不直接删档）
+  - \`superseded\`：已被新结论/新方案替代（不删档，正文标注替代去向）
   - \`invalid\`：已失效/作废
 
 \`\`\`yaml
 ---
 type: decision
-department: "社群部门"
+department: "社群"
 project: "会员成长体系"
 validity: current
 summary: "一句话概括结论"
@@ -4437,22 +4573,69 @@ updated: 2026-12-02
 ---
 \`\`\`
 
-## 4. 二期预留说明
+## 4. Claudian 审批提案 JSON 协议（\`_待审批/<proposal_id>.json\`）
 
-- \`_收件箱/\` 与 \`review_status: draft\` 为后续 LLM 自动归档/人工审核流预留边界，当前请保持人工确认后再移出 \`_收件箱/\`。
+当用户对 Claudian 说 **「处理新信息」** 时，Claudian 读取 \`_收件箱/\` 尚未生成提案的素材，结合既有正式知识页内容，在 \`_待审批/\` 下写入 JSON 提案（**严禁直接修改正式知识页或移动 \`_收件箱/\` 原件**）：
+
+\`\`\`json
+{
+  "proposal_id": "prop-YYYYMMDD-slug",
+  "status": "pending",
+  "source_file": "_收件箱/原始文件名.txt",
+  "source_summary": "一句话概括原始素材要点",
+  "created_at": "2026-12-02 14:30:00",
+  "updated_at": "2026-12-02 14:30:00",
+  "revision": 1,
+  "feedback_history": [],
+  "actions": [
+    {
+      "action_id": "act-1",
+      "operation": "CREATE | UPDATE",
+      "target_path": "部门/项目/文档名.md",
+      "department": "社群 | 后勤 | IT | 可复用资产",
+      "ai_summary": "一句话说明新建或修改原因",
+      "conflict_warning": null,
+      "original_sha256": "UPDATE 时必填目标文件当前 SHA-256（用于防覆盖校验），CREATE 为 null",
+      "proposed_content": "完整 Markdown（含规范 YAML 与 [[双链]]）；UPDATE 时也可改用 edits 数组",
+      "edits": null,
+      "enabled": true
+    }
+  ]
+}
+\`\`\`
+
+当用户在 SummitDesk 点击「打回重编」并对 Claudian 说 **「按批注重编」** 时，Claudian 读取 \`status: "needs_rewrite"\` 的 JSON 中的 \`feedback_history\`，修订 \`actions\`、递增 \`revision\` 并把 \`status\` 改回 \`"pending"\`。
 `;
   }
 
   function buildClaudeMd() {
-    return `# CLAUDE.md — SummitDesk 知识库协作指令
+    return `# CLAUDE.md — SummitDesk 知识库协作与入库指令
 
-请在进行知识检索、问答、新建或整理笔记前，先读取并严格遵循 \`@_wiki/CONVENTIONS.md\`。
+请在进行知识检索、问答、整理或生成审批提案前，先读取并严格遵循 \`@_wiki/CONVENTIONS.md\`。
 
-## 核心规则
-1. **忽略未定稿区域**：自动忽略 \`_收件箱/\`、\`_wiki/\` 以及任何带有 \`review_status: draft\` 的笔记，除非用户显式要求检查草稿。
-2. **优先权威现行页**：回答业务问题时优先引用 \`validity: current\`（或未标记失效）的知识页，避免把 \`validity: superseded\` / \`validity: invalid\` 的旧结论当作当前规范。
-3. **单一真源**：项目进展以各项目目录下的 \`type: project_overview\` 总览页为准；飞书日历与任务在飞书客户端/SummitDesk 工作台内管理，不把飞书任务批量写成 Markdown 笔记。
-4. **规范建页**：新建或修订知识页时，务必补全 \`type\`、\`department\`、\`project\`、\`validity\`、\`updated\` 等规范 YAML 字段，并在项目总览页 \`## 核心知识页\` 下维护双链。
+## 一、日常检索与问答规则
+1. **忽略中间区与草稿**：默认忽略 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\`、\`_wiki/\` 以及 \`review_status: draft\` 的笔记。
+2. **优先权威现行页**：优先引用 \`validity: current\`（或未标失效）的知识页，避免把 \`superseded\` / \`invalid\` 的旧结论当作当前规范。
+3. **感知项目附件**：回答某项目问题时，请查看其 \`_项目总览.md\` 的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时务必使用 \`[[文件名.ext]]\` 双链。
+4. **单一真源**：飞书日历与任务在 SummitDesk 工作台内直连管理，不把飞书任务批量写成 Markdown 笔记。
+
+## 二、收到「处理新信息」口令时（Inbox → 审批提案）
+1. 检查 \`_收件箱/\` 中所有尚无对应 \`_待审批/*.json\` 的 \`.md\` / \`.txt\` 文件。
+2. 结合各项目 \`_项目总览.md\` 与相关正式文档判断归属与冲突（如新信息推翻了原有预算、供应商评级或 SOP，必须填写醒目的 \`conflict_warning\`）。
+3. 为每份素材在 \`_待审批/\` 下生成 \`prop-YYYYMMDD-<slug>.json\`（严格遵循 \`@_wiki/CONVENTIONS.md\` 第 4 节 JSON 结构，\`UPDATE\` 动作务必计算目标文件当前 \`original_sha256\`）。
+4. **严禁越权落库**：只写 \`_待审批/*.json\`，绝不直接改写正式目录文件或移动 \`_收件箱/\` 原件（这些动作由用户在 SummitDesk「审批中心」点击确认后执行）。
+
+## 三、收到「按批注重编」口令时
+1. 扫描 \`_待审批/*.json\` 中 \`status === "needs_rewrite"\` 的提案。
+2. 严格按 \`feedback_history\` 中最新批注重写 \`actions\`（\`CREATE\` / \`UPDATE\`），刷新 \`original_sha256\`、递增 \`revision\`，并将 \`status\` 改回 \`"pending"\`。
+`;
+  }
+
+  function buildInitialLogMarkdown() {
+    return `# 知识库入库与审批日志
+
+> 本文件由 SummitDesk「审批中心」按时间倒序自动维护，记录每次审批入库、跳过、拒绝与归档明细。
+
 `;
   }
 
@@ -4485,6 +4668,8 @@ updated: ${yamlQuote(updated)}
 ${summary ? summary + '\n' : ''}
 ## 核心知识页
 
+## 项目附件
+
 `;
   }
 
@@ -4515,19 +4700,16 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
 `;
   }
 
-  function appendBacklinkToOverview(content, noteName) {
-    const cleanName = String(noteName || '').replace(/\.md$/i, '').trim();
-    if (!cleanName) return content;
-    const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
-    if (existsRe.test(content)) return content;
-
-    const line = `- [[${cleanName}]]`;
-    const headingRe = /^##\s+核心知识页\s*$/m;
+  function appendSectionLines(content, headingText, lines) {
+    const cleanLines = (Array.isArray(lines) ? lines : []).filter(Boolean);
+    if (!cleanLines.length) return content;
+    const escapedHeading = headingText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const headingRe = new RegExp(`^##\\s+${escapedHeading}\\s*$`, 'm');
     const match = headingRe.exec(content);
+    const block = cleanLines.join('\n');
     if (!match) {
       const sep = content.endsWith('\n') ? '' : '\n';
-      return `${content}${sep}\n## 核心知识页\n\n${line}\n`;
+      return `${content}${sep}\n## ${headingText}\n\n${block}\n`;
     }
     const afterHeadingIdx = match.index + match[0].length;
     const rest = content.slice(afterHeadingIdx);
@@ -4536,10 +4718,35 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
       const insertAt = afterHeadingIdx + nextHeadingMatch.index;
       const before = content.slice(0, insertAt).replace(/\s*$/, '');
       const after = content.slice(insertAt);
-      return `${before}\n${line}\n${after}`;
+      return `${before}\n${block}\n${after}`;
     }
     const trimmed = content.replace(/\s*$/, '');
-    return `${trimmed}\n${line}\n`;
+    return `${trimmed}\n${block}\n`;
+  }
+
+  function appendBacklinkToOverview(content, noteName) {
+    const cleanName = String(noteName || '').replace(/\.md$/i, '').trim();
+    if (!cleanName) return content;
+    const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
+    if (existsRe.test(content)) return content;
+    return appendSectionLines(content, '核心知识页', [`- [[${cleanName}]]`]);
+  }
+
+  function appendAttachmentsToOverview(content, attachments = []) {
+    let next = content;
+    const toAppend = [];
+    for (const att of Array.isArray(attachments) ? attachments : []) {
+      const attName = typeof att === 'string' ? att.trim() : String(att?.name || '').trim();
+      if (!attName) continue;
+      const escaped = attName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const existsRe = new RegExp(`\\[\\[${escaped}(?:\\||\\]\\])`);
+      if (!existsRe.test(next)) {
+        toAppend.push(`- [[${attName}]]`);
+      }
+    }
+    if (!toAppend.length) return next;
+    return appendSectionLines(next, '项目附件', toAppend);
   }
 
   return {
@@ -4549,9 +4756,11 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     collectDepartmentRecentNotes,
     buildConventionsMarkdown,
     buildClaudeMd,
+    buildInitialLogMarkdown,
     buildProjectOverviewMarkdown,
     buildKnowledgeNoteMarkdown,
-    appendBacklinkToOverview
+    appendBacklinkToOverview,
+    appendAttachmentsToOverview
   };
 }
 
@@ -4561,6 +4770,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     PROJECT_STATUS_ORDER,
     KNOWLEDGE_TYPES,
     VALIDITY_STATES,
+    PROJECT_ATTACHMENT_EXTS,
     createWikiContractCore
   };
 }
@@ -4619,7 +4829,7 @@ function createWikiScaffoldService(plugin) {
   async function initWikiContract() {
     const created = [];
     const skipped = [];
-    for (const dir of ['_wiki', '工作日志', '_收件箱']) {
+    for (const dir of ['_wiki', '工作日志', '_收件箱', '_待审批', '_原始归档']) {
       if (await plugin.app.vault.adapter.exists(dir)) {
         skipped.push(dir);
       } else {
@@ -4628,6 +4838,7 @@ function createWikiScaffoldService(plugin) {
       }
     }
     await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
+    await ensureFile('_wiki/log.md', core.buildInitialLogMarkdown(), created, skipped);
     await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
     return { created, skipped };
   }
@@ -5123,11 +5334,16 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
       const core = createWikiContractCore();
       const st = getState(card);
-      const mdFiles = (ctx?.app?.vault?.getMarkdownFiles?.() || []).map(f => ({
-        ...f,
-        fileRef: f,
-        frontmatter: ctx?.app?.metadataCache?.getFileCache?.(f)?.frontmatter || f?.cache?.frontmatter
-      }));
+      const rawFiles = ctx?.app?.vault?.getFiles?.() || ctx?.app?.vault?.getMarkdownFiles?.() || [];
+      const mdFiles = rawFiles.map(f => {
+        const cache = ctx?.app?.metadataCache?.getFileCache?.(f) || f?.cache;
+        return {
+          ...f,
+          fileRef: f,
+          frontmatter: cache?.frontmatter,
+          links: cache?.links || f?.links || []
+        };
+      });
       const allProjects = core.collectDepartmentProjects(mdFiles, deptFolder, st.sortBy);
       const archivedCount = allProjects.filter(p => p.status === '已归档').length;
 
@@ -5242,11 +5458,38 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}` });
 
         const foot = item.createDiv({ cls: 'sd-project-foot' });
-        const subBadge = foot.createEl('button', {
+        const footLeft = foot.createDiv({ cls: 'sd-project-foot-left' });
+        const subBadge = footLeft.createEl('button', {
           cls: 'sd-subnotes-badge',
-          text: `${proj.subNoteCount} 篇知识页`,
+          text: `${proj.subNoteCount} 篇知识页${proj.attachmentCount ? ` · ${proj.attachmentCount} 个附件` : ''}`,
           attr: { type: 'button' }
         });
+        if (proj.unlinkedAttachments && proj.unlinkedAttachments.length > 0) {
+          const syncBtn = footLeft.createEl('button', {
+            cls: 'sd-btn-ghost sd-sync-attachments-btn',
+            text: `同步 ${proj.unlinkedAttachments.length} 个未关联附件`,
+            attr: { type: 'button' }
+          });
+          syncBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+              const oldText = await ctx.app.vault.read(rawFile);
+              const nextText = core.appendAttachmentsToOverview(oldText, proj.unlinkedAttachments);
+              if (nextText !== oldText) {
+                await ctx.app.vault.modify(rawFile, nextText);
+              }
+              if (rawFile.cache) {
+                const existingLinks = Array.isArray(rawFile.cache.links) ? rawFile.cache.links : [];
+                rawFile.cache.links = [...existingLinks, ...proj.unlinkedAttachments.map(a => ({ link: a.name }))];
+              }
+              if (typeof re !== 'undefined' && re.Notice) new re.Notice(`已同步 ${proj.unlinkedAttachments.length} 个附件双链至 ${rawFile.basename}。`);
+              containerEl.empty();
+              cardDef.render(ctx, card, containerEl);
+            } catch (error) {
+              if (typeof re !== 'undefined' && re.Notice) new re.Notice(`同步附件失败：${error.message}`);
+            }
+          });
+        }
         if (proj.updated) foot.createSpan({ cls: 'sd-project-updated', text: `更新 ${proj.updated}` });
 
         const drawer = item.createDiv({ cls: 'sd-subnotes-drawer' });
@@ -5255,8 +5498,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         const renderDrawer = () => {
           drawer.empty();
           if (drawer.hidden) return;
-          if (!proj.subNotes.length) {
-            drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页' });
+          if (!proj.subNotes.length && !proj.attachments?.length) {
+            drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页与附件' });
           } else {
             for (const sub of proj.subNotes) {
               const subRow = drawer.createDiv({ cls: 'sd-subnote-row' });
@@ -5269,6 +5512,19 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
               subRow.createSpan({ cls: 'sd-type-badge', text: sub.type });
               if (sub.validity !== 'current') {
                 subRow.createSpan({ cls: 'sd-validity-badge', text: sub.validity === 'superseded' ? '已替代' : '已失效' });
+              }
+            }
+            for (const att of proj.attachments || []) {
+              const attRow = drawer.createDiv({ cls: 'sd-subnote-row sd-attachment-row' });
+              const linkBtn = attRow.createEl('button', {
+                cls: 'sd-subnote-link',
+                text: att.name,
+                attr: { type: 'button' }
+              });
+              linkBtn.addEventListener('click', () => openVaultFile(ctx, att.file?.fileRef || att.file));
+              attRow.createSpan({ cls: 'sd-type-badge', text: att.ext.toUpperCase() });
+              if (proj.unlinkedAttachments?.some(u => u.path === att.path)) {
+                attRow.createSpan({ cls: 'sd-validity-badge', text: '未挂链' });
               }
             }
           }
@@ -5496,6 +5752,729 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       kindLabel: '部门最近更新',
       templateLabel: '部门最近更新',
       description: '展示部门目录下最新正式知识页（默认排除收件箱、草稿及失效页）'
+    });
+  }
+})();
+
+/* Pure logic core for Claudian staging JSON proposals, path safety, line diffs, staleness checks, and _wiki/log.md. */
+function createWikiApprovalCore() {
+  function sha256Text(text) {
+    const crypto = require('node:crypto');
+    return crypto.createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
+  }
+
+  function validateSafeTargetPath(rawPath) {
+    const cleaned = String(rawPath || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '');
+    if (!cleaned) throw new Error('目标路径不能为空。');
+    const parts = cleaned.split('/').filter(Boolean);
+    const excluded = typeof WIKI_EXCLUDED_DIRS !== 'undefined'
+      ? WIKI_EXCLUDED_DIRS
+      : ['_收件箱', '_待审批', '_原始归档', '_wiki', '.obsidian'];
+    if (
+      !parts.length ||
+      parts.some(p => p === '.' || p === '..' || excluded.includes(p))
+    ) {
+      throw new Error(`非法的目标路径（禁止越界或写入系统保留目录）：${rawPath}`);
+    }
+    if (!parts[parts.length - 1].toLowerCase().endsWith('.md')) {
+      parts[parts.length - 1] = `${parts[parts.length - 1]}.md`;
+    }
+    return parts.join('/');
+  }
+
+  function applyPatchEdits(originalContent, edits = []) {
+    let result = String(originalContent || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const warnings = [];
+    for (const edit of Array.isArray(edits) ? edits : []) {
+      const replacement = String(edit?.replace ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+      if (edit?.mode === 'replace' && String(edit.find || '').trim()) {
+        const findStr = String(edit.find).replace(/\r\n/g, '\n');
+        if (result.includes(findStr)) {
+          result = result.replace(findStr, replacement);
+          continue;
+        }
+        const origLines = result.split('\n');
+        const findLines = findStr.replace(/^\n+|\n+$/g, '').split('\n').map(l => l.trimEnd());
+        let matchedIdx = -1;
+        for (let i = 0; i <= origLines.length - findLines.length; i++) {
+          let ok = true;
+          for (let k = 0; k < findLines.length; k++) {
+            if (origLines[i + k].trimEnd() !== findLines[k]) { ok = false; break; }
+          }
+          if (ok) { matchedIdx = i; break; }
+        }
+        if (matchedIdx >= 0) {
+          const repLines = replacement ? replacement.split('\n') : [];
+          origLines.splice(matchedIdx, findLines.length, ...repLines);
+          result = origLines.join('\n');
+          continue;
+        }
+        warnings.push(`未精确匹配片段，改为末尾追加：${findLines[0].slice(0, 30)}`);
+        result = result.replace(/\s*$/, '') + '\n\n' + replacement + '\n';
+      } else if (replacement) {
+        result = result.replace(/\s*$/, '') + '\n\n' + replacement + '\n';
+      }
+    }
+    if (!result.endsWith('\n')) result += '\n';
+    return { content: result, warnings };
+  }
+
+  function parseProposalJson(rawText, filePath = '') {
+    let parsed;
+    try {
+      parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
+    } catch (error) {
+      throw new Error(`无法解析审批提案 JSON (${filePath})：${error.message}`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`审批提案格式无效 (${filePath})`);
+    }
+    const actions = (Array.isArray(parsed.actions) ? parsed.actions : []).map((a, idx) => ({
+      action_id: String(a?.action_id || `act-${idx + 1}`),
+      operation: a?.operation === 'UPDATE' ? 'UPDATE' : 'CREATE',
+      target_path: String(a?.target_path || ''),
+      department: String(a?.department || ''),
+      ai_summary: String(a?.ai_summary || ''),
+      conflict_warning: a?.conflict_warning ? String(a.conflict_warning) : null,
+      original_sha256: a?.original_sha256 ? String(a.original_sha256) : null,
+      proposed_content: typeof a?.proposed_content === 'string' ? a.proposed_content : null,
+      edits: Array.isArray(a?.edits) ? a.edits : null,
+      enabled: a?.enabled !== false
+    }));
+    return {
+      filePath: String(filePath || ''),
+      proposal_id: String(parsed.proposal_id || filePath.split('/').pop()?.replace(/\.json$/i, '') || 'proposal'),
+      status: String(parsed.status || 'pending'),
+      source_file: String(parsed.source_file || ''),
+      source_summary: String(parsed.source_summary || ''),
+      created_at: String(parsed.created_at || ''),
+      updated_at: String(parsed.updated_at || ''),
+      revision: Number(parsed.revision || 1),
+      feedback_history: Array.isArray(parsed.feedback_history) ? parsed.feedback_history : [],
+      actions
+    };
+  }
+
+  function checkActionStaleness(action, diskContent) {
+    const hasDisk = typeof diskContent === 'string';
+    if (action?.operation === 'UPDATE') {
+      if (!hasDisk) {
+        return { isStale: true, reason: `目标文档 ${action.target_path} 在磁盘上不存在，无法执行 UPDATE。` };
+      }
+      if (action.original_sha256 && sha256Text(diskContent) !== action.original_sha256) {
+        return { isStale: true, reason: `目标文档 ${action.target_path} 在提案生成后已被修改（SHA 不匹配）。` };
+      }
+      return { isStale: false, reason: '' };
+    }
+    if (hasDisk) {
+      return { isStale: true, reason: `目标文档 ${action.target_path} 已存在（提案为新建 CREATE）。` };
+    }
+    return { isStale: false, reason: '' };
+  }
+
+  function computeLineDiff(original, proposed) {
+    const a = String(original ?? '').replace(/\r\n/g, '\n').split('\n');
+    const b = String(proposed ?? '').replace(/\r\n/g, '\n').split('\n');
+    if (a.length === 1 && a[0] === '' && b.length > 0) {
+      return b.map((line, i) => ({ kind: 'insert', leftNum: null, rightNum: i + 1, leftText: '', rightText: line }));
+    }
+    // LCS DP for clean line diff (cap at 1200 lines per side to stay fast)
+    const n = Math.min(a.length, 1200);
+    const m = Math.min(b.length, 1200);
+    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        if (a[i] === b[j]) dp[i][j] = 1 + dp[i + 1][j + 1];
+        else dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+      }
+    }
+    const rows = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) {
+        rows.push({ kind: 'equal', leftNum: i + 1, rightNum: j + 1, leftText: a[i], rightText: b[j] });
+        i++; j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        rows.push({ kind: 'delete', leftNum: i + 1, rightNum: null, leftText: a[i], rightText: '' });
+        i++;
+      } else {
+        rows.push({ kind: 'insert', leftNum: null, rightNum: j + 1, leftText: '', rightText: b[j] });
+        j++;
+      }
+    }
+    while (i < n) { rows.push({ kind: 'delete', leftNum: i + 1, rightNum: null, leftText: a[i], rightText: '' }); i++; }
+    while (j < m) { rows.push({ kind: 'insert', leftNum: null, rightNum: j + 1, leftText: '', rightText: b[j] }); j++; }
+    return rows;
+  }
+
+  function formatTimestamp(date = new Date()) {
+    const p = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;
+  }
+
+  function prependLogEntry(existingLog, { timestamp = formatTimestamp(), outcome = 'approved', sourceFile = '', archivedTo = '', applied = [], skipped = [], reason = '' } = {}) {
+    const base = String(existingLog || '').trim() || '# 知识库入库与审批日志\n\n> 本文件由 SummitDesk「审批中心」按时间倒序自动维护，记录每次审批入库、跳过、拒绝与归档明细。\n';
+    const titleLabel = outcome === 'rejected' ? '已拒绝提案' : '审批入库';
+    const lines = [`## [${timestamp}] ${titleLabel}：${sourceFile || '未知素材'}`];
+    if (outcome === 'rejected') {
+      lines.push(`- **处理结果**：已拒绝并移除提案${archivedTo ? `（原文件已归档至 \`${archivedTo}\`）` : '（原文件保留在收件箱）'}`);
+      if (reason) lines.push(`- **原因/备注**：${reason}`);
+    } else {
+      lines.push(`- **原始文件归档**：\`${archivedTo || '未找到原文件（已跳过移动）'}\``);
+      for (const item of applied) {
+        lines.push(`- **已执行 [${item.operation}]**：\`${item.target_path}\` — ${item.ai_summary || ''}`);
+      }
+      for (const item of skipped) {
+        lines.push(`- **已跳过 [${item.operation}]**：\`${item.target_path}\` —（未勾选）${item.ai_summary || ''}`);
+      }
+    }
+    const block = lines.join('\n') + '\n\n';
+    const marker = '> 本文件由 SummitDesk「审批中心」按时间倒序自动维护，记录每次审批入库、跳过、拒绝与归档明细。';
+    if (base.includes(marker)) {
+      const idx = base.indexOf(marker) + marker.length;
+      const head = base.slice(0, idx);
+      const tail = base.slice(idx).replace(/^\s+/, '');
+      return `${head}\n\n${block}${tail ? tail + '\n' : ''}`;
+    }
+    const nl = base.indexOf('\n');
+    if (nl > 0) {
+      const head = base.slice(0, nl);
+      const tail = base.slice(nl + 1).replace(/^\s+/, '');
+      return `${head}\n\n${block}${tail ? tail + '\n' : ''}`;
+    }
+    return `${block}${base}\n`;
+  }
+
+  function buildProcessInboxPrompt() {
+    return '处理新信息：请按 CLAUDE.md 和 @_wiki/CONVENTIONS.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
+  }
+
+  function buildRewritePrompt(proposal, feedback) {
+    const pathRef = proposal?.filePath || `_待审批/${proposal?.proposal_id || 'proposal'}.json`;
+    return `按批注重编：请读取 ${pathRef} 中的最新批注「${String(feedback || '').trim()}」，修订 actions 并把 status 改回 pending。`;
+  }
+
+  return {
+    sha256Text,
+    validateSafeTargetPath,
+    applyPatchEdits,
+    parseProposalJson,
+    checkActionStaleness,
+    computeLineDiff,
+    formatTimestamp,
+    prependLogEntry,
+    buildProcessInboxPrompt,
+    buildRewritePrompt
+  };
+}
+
+if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined') {
+  module.exports = { createWikiApprovalCore };
+}
+
+/* Visual Approval Center card (kind: "wiki-approval") for Claudian Inbox -> Staging JSON -> Wiki flow. */
+;(() => {
+  async function copyText(text) {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const electron = require('electron');
+      if (electron?.clipboard?.writeText) {
+        electron.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function showNotice(msg, ms = 6000) {
+    if (typeof re !== 'undefined' && re.Notice) new re.Notice(msg, ms);
+  }
+
+  const cardStateMap = new WeakMap();
+
+  function getState(card) {
+    let st = cardStateMap.get(card);
+    if (!st) {
+      const cfg = card?.wikiApproval || {};
+      st = {
+        inboxFolder: cfg.inboxFolder || '_收件箱',
+        stagingFolder: cfg.stagingFolder || '_待审批',
+        selectedPath: '',
+        forceOverwrite: false,
+        rejectArchive: false,
+        actionViewModes: new Map()
+      };
+      cardStateMap.set(card, st);
+    }
+    return st;
+  }
+
+  async function ensureFolder(vault, folderPath) {
+    const clean = re.normalizePath(folderPath).replace(/^\/+|\/+$/g, '');
+    if (!clean) return;
+    const parts = clean.split('/').filter(Boolean);
+    let cur = '';
+    for (const part of parts) {
+      cur = cur ? `${cur}/${part}` : part;
+      if (!(await vault.adapter.exists(cur))) {
+        try { await vault.createFolder(cur); }
+        catch (err) { if (!(await vault.adapter.exists(cur))) throw err; }
+      }
+    }
+  }
+
+  async function writeVaultText(vault, filePath, content) {
+    const norm = re.normalizePath(filePath);
+    const slash = norm.lastIndexOf('/');
+    if (slash > 0) await ensureFolder(vault, norm.slice(0, slash));
+    const existing = vault.getAbstractFileByPath?.(norm);
+    if (existing && typeof vault.modify === 'function') {
+      await vault.modify(existing, content);
+      return existing;
+    }
+    if (await vault.adapter.exists(norm)) {
+      await vault.adapter.write(norm, content);
+      return vault.getAbstractFileByPath?.(norm) || null;
+    }
+    return vault.create(norm, content);
+  }
+
+  async function moveToArchive(vault, sourcePath, rejected = false) {
+    if (!sourcePath) return '';
+    const norm = re.normalizePath(sourcePath);
+    if (!(await vault.adapter.exists(norm))) return '';
+    const destDir = rejected ? '_原始归档/已拒绝' : '_原始归档';
+    await ensureFolder(vault, destDir);
+    const baseName = norm.split('/').pop();
+    let dest = `${destDir}/${baseName}`;
+    if (await vault.adapter.exists(dest)) {
+      const dot = baseName.lastIndexOf('.');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      dest = dot > 0
+        ? `${destDir}/${baseName.slice(0, dot)}_${stamp}${baseName.slice(dot)}`
+        : `${destDir}/${baseName}_${stamp}`;
+    }
+    await vault.adapter.rename(norm, dest);
+    return dest;
+  }
+
+  function findOverviewForPath(app, targetPath) {
+    const dir = targetPath.includes('/') ? targetPath.slice(0, targetPath.lastIndexOf('/')) : '';
+    if (!dir) return null;
+    const prefix = `${dir}/`;
+    const mdFiles = app.vault.getMarkdownFiles?.() || [];
+    for (const f of mdFiles) {
+      if (!f.path.startsWith(prefix)) continue;
+      const fm = app.metadataCache?.getFileCache?.(f)?.frontmatter;
+      if (fm?.type === 'project_overview') return f;
+    }
+    return app.vault.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
+  }
+
+  const cardDef = {
+    kind: 'wiki-approval',
+    templates: [{
+      id: 'wiki-approval',
+      name: '知识库入库审批',
+      icon: 'file-check-2',
+      build: () => ({
+        kind: 'wiki-approval',
+        title: '知识库入库审批中心',
+        w: 12,
+        h: 9,
+        wikiApproval: { inboxFolder: '_收件箱', stagingFolder: '_待审批' }
+      })
+    }],
+    liveness: { mode: 'static' },
+    cloneConfig: (src, dst) => {
+      if (src?.wikiApproval) dst.wikiApproval = { ...src.wikiApproval };
+    },
+    async render(ctx, card, containerEl) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-wiki-approval' });
+      const vault = ctx?.app?.vault;
+      if (!vault?.adapter?.list) {
+        root.createDiv({ cls: 'sd-empty-inline', text: '当前环境不支持读取审批目录。' });
+        return;
+      }
+
+      const st = getState(card);
+      const approvalCore = createWikiApprovalCore();
+      const contractCore = createWikiContractCore();
+
+      let inboxFiles = [];
+      let proposals = [];
+      const parseErrors = [];
+
+      try {
+        if (await vault.adapter.exists(st.inboxFolder)) {
+          const listed = await vault.adapter.list(st.inboxFolder);
+          inboxFiles = (listed.files || []).filter(p => /\.(md|txt)$/i.test(p) && !p.split('/').pop().startsWith('.')).sort();
+        }
+        if (await vault.adapter.exists(st.stagingFolder)) {
+          const listed = await vault.adapter.list(st.stagingFolder);
+          const jsonFiles = (listed.files || []).filter(p => /\.json$/i.test(p) && !p.split('/').pop().startsWith('.')).sort();
+          for (const jf of jsonFiles) {
+            try {
+              const raw = await vault.adapter.read(jf);
+              proposals.push(approvalCore.parseProposalJson(raw, jf));
+            } catch (err) {
+              parseErrors.push(`${jf}: ${err.message}`);
+            }
+          }
+        }
+      } catch (err) {
+        root.createDiv({ cls: 'sd-error-inline', text: `读取收件箱或待审批队列失败：${err.message}` });
+        return;
+      }
+
+      // Top toolbar
+      const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-approval-toolbar' });
+      const summaryLeft = toolbar.createDiv({ cls: 'sd-approval-stats' });
+      summaryLeft.createSpan({ cls: 'sd-pill', text: `收件箱：${inboxFiles.length}` });
+      summaryLeft.createSpan({ cls: 'sd-pill is-active', text: `待审批：${proposals.length}` });
+
+      const topActions = toolbar.createDiv({ cls: 'sd-dept-actions' });
+      const copyPromptBtn = topActions.createEl('button', {
+        cls: 'sd-btn sd-btn-primary',
+        text: '复制「处理新信息」口令',
+        attr: { type: 'button' }
+      });
+      copyPromptBtn.addEventListener('click', async () => {
+        const prompt = approvalCore.buildProcessInboxPrompt();
+        await copyText(prompt);
+        showNotice('已复制口令，直接粘贴到 Claudian 发送即可生成提案。');
+      });
+
+      const refreshBtn = topActions.createEl('button', {
+        cls: 'sd-icon-btn',
+        text: '↻',
+        attr: { type: 'button', title: '刷新待审批队列' }
+      });
+      refreshBtn.addEventListener('click', () => {
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      if (parseErrors.length) {
+        root.createDiv({ cls: 'sd-error-inline', text: `部分提案 JSON 解析失败：${parseErrors.join('；')}` });
+      }
+
+      const layout = root.createDiv({ cls: 'sd-approval-layout' });
+      const leftPane = layout.createDiv({ cls: 'sd-approval-sidebar' });
+      const rightPane = layout.createDiv({ cls: 'sd-approval-detail' });
+
+      // Left: staging queue + inbox files
+      leftPane.createDiv({ cls: 'sd-approval-sec-title', text: '待审批提案' });
+      if (!proposals.length) {
+        leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 Claudian「处理新信息」。' });
+      } else {
+        if (!st.selectedPath || !proposals.some(p => p.filePath === st.selectedPath)) {
+          st.selectedPath = proposals[0].filePath;
+        }
+        const qList = leftPane.createDiv({ cls: 'sd-approval-queue' });
+        for (const prop of proposals) {
+          const hasConflict = prop.actions.some(a => Boolean(a.conflict_warning));
+          const qItem = qList.createDiv({
+            cls: `sd-approval-queue-item${prop.filePath === st.selectedPath ? ' is-selected' : ''}`,
+            attr: { role: 'button', tabindex: '0' }
+          });
+          const qTop = qItem.createDiv({ cls: 'sd-approval-q-top' });
+          qTop.createSpan({ cls: 'sd-approval-q-title', text: prop.source_summary || prop.proposal_id });
+          if (hasConflict) qTop.createSpan({ cls: 'sd-badge-conflict', text: '冲突' });
+          if (prop.status === 'needs_rewrite') qTop.createSpan({ cls: 'sd-badge-rewrite', text: '待重编' });
+          qItem.createDiv({ cls: 'sd-approval-q-sub', text: `${prop.source_file || prop.proposal_id} · ${prop.actions.length} 个动作` });
+          qItem.addEventListener('click', () => {
+            st.selectedPath = prop.filePath;
+            st.forceOverwrite = false;
+            containerEl.empty();
+            cardDef.render(ctx, card, containerEl);
+          });
+        }
+      }
+
+      leftPane.createDiv({ cls: 'sd-approval-sec-title', text: `收件箱素材 (${inboxFiles.length})` });
+      if (!inboxFiles.length) {
+        leftPane.createDiv({ cls: 'sd-empty-inline', text: '_收件箱/ 当前为空' });
+      } else {
+        const iList = leftPane.createDiv({ cls: 'sd-approval-inbox-list' });
+        for (const fPath of inboxFiles) {
+          iList.createDiv({ cls: 'sd-approval-inbox-item', text: fPath.split('/').pop() });
+        }
+      }
+
+      // Right: selected proposal details
+      const selected = proposals.find(p => p.filePath === st.selectedPath) || proposals[0];
+      if (!selected) {
+        rightPane.createDiv({ cls: 'sd-empty-state' }).createDiv({ cls: 'sd-empty-title', text: '全部提案已审批清空' });
+        return;
+      }
+
+      const dHead = rightPane.createDiv({ cls: 'sd-approval-d-head' });
+      dHead.createDiv({ cls: 'sd-approval-d-title', text: selected.source_summary || selected.proposal_id });
+      dHead.createDiv({
+        cls: 'sd-approval-d-meta',
+        text: `来源：${selected.source_file || '未指定'} · 修订 v${selected.revision} · 状态：${selected.status === 'needs_rewrite' ? '待重编' : '待审批'}`
+      });
+
+      const resolvedActions = [];
+      for (const act of selected.actions) {
+        let diskContent = null;
+        try {
+          if (act.target_path && await vault.adapter.exists(act.target_path)) {
+            diskContent = await vault.adapter.read(act.target_path);
+          }
+        } catch {}
+
+        let finalContent = act.proposed_content;
+        if (finalContent == null && act.operation === 'UPDATE' && Array.isArray(act.edits) && diskContent !== null) {
+          finalContent = approvalCore.applyPatchEdits(diskContent, act.edits).content;
+        }
+        if (finalContent == null) finalContent = '';
+        act.proposed_content = finalContent;
+
+        const staleness = approvalCore.checkActionStaleness(act, diskContent);
+        resolvedActions.push({ act, diskContent, staleness });
+
+        const actCard = rightPane.createDiv({ cls: 'sd-approval-action-card' });
+        const actHead = actCard.createDiv({ cls: 'sd-approval-act-head' });
+        const enableCb = actHead.createEl('input', { type: 'checkbox' });
+        enableCb.checked = act.enabled;
+        enableCb.addEventListener('change', () => { act.enabled = enableCb.checked; });
+
+        actHead.createSpan({
+          cls: `sd-op-badge ${act.operation === 'UPDATE' ? 'is-update' : 'is-create'}`,
+          text: act.operation
+        });
+        const pathInput = actHead.createEl('input', {
+          cls: 'sd-input sd-approval-path-input',
+          type: 'text',
+          value: act.target_path
+        });
+        pathInput.addEventListener('input', () => { act.target_path = pathInput.value.trim(); });
+
+        const modeKey = `${selected.proposal_id}:${act.action_id}`;
+        const curMode = st.actionViewModes.get(modeKey) || 'diff';
+        const modeBtn = actHead.createEl('button', {
+          cls: 'sd-btn-ghost',
+          text: curMode === 'diff' ? '编辑正文' : '查看 Diff',
+          attr: { type: 'button' }
+        });
+
+        if (act.ai_summary) actCard.createDiv({ cls: 'sd-approval-act-summary', text: act.ai_summary });
+        if (act.conflict_warning) {
+          actCard.createDiv({ cls: 'sd-approval-conflict-banner', text: `⚠ 冲突预警：${act.conflict_warning}` });
+        }
+        if (staleness.isStale) {
+          actCard.createDiv({ cls: 'sd-approval-stale-banner', text: `⚠ 磁盘状态变更：${staleness.reason}` });
+        }
+
+        const contentArea = actCard.createDiv({ cls: 'sd-approval-act-body' });
+        const renderActBody = (mode) => {
+          contentArea.empty();
+          if (mode === 'edit') {
+            const ta = contentArea.createEl('textarea', { cls: 'sd-input sd-approval-textarea', value: act.proposed_content });
+            ta.value = act.proposed_content;
+            ta.addEventListener('input', () => { act.proposed_content = ta.value; });
+          } else {
+            const table = contentArea.createDiv({ cls: 'sd-diff-table' });
+            const rows = approvalCore.computeLineDiff(diskContent ?? '', act.proposed_content);
+            for (const r of rows) {
+              const rowEl = table.createDiv({ cls: `sd-diff-row sd-diff-${r.kind}` });
+              rowEl.createSpan({ cls: 'sd-diff-num', text: r.leftNum ? String(r.leftNum) : '' });
+              rowEl.createSpan({ cls: 'sd-diff-num', text: r.rightNum ? String(r.rightNum) : '' });
+              rowEl.createSpan({
+                cls: 'sd-diff-sign',
+                text: r.kind === 'insert' ? '+' : r.kind === 'delete' ? '-' : ' '
+              });
+              rowEl.createSpan({
+                cls: 'sd-diff-text',
+                text: r.kind === 'delete' ? r.leftText : r.rightText
+              });
+            }
+          }
+        };
+        renderActBody(curMode);
+        modeBtn.addEventListener('click', () => {
+          const next = (st.actionViewModes.get(modeKey) || 'diff') === 'diff' ? 'edit' : 'diff';
+          st.actionViewModes.set(modeKey, next);
+          modeBtn.textContent = next === 'diff' ? '编辑正文' : '查看 Diff';
+          renderActBody(next);
+        });
+      }
+
+      // Footer controls
+      const footer = rightPane.createDiv({ cls: 'sd-approval-footer' });
+      const approveRow = footer.createDiv({ cls: 'sd-approval-btn-row' });
+      const forceLabel = approveRow.createEl('label', { cls: 'sd-check-label' });
+      const forceCb = forceLabel.createEl('input', { cls: 'sd-approval-force-overwrite', type: 'checkbox' });
+      forceCb.checked = st.forceOverwrite;
+      forceCb.addEventListener('change', () => { st.forceOverwrite = forceCb.checked; });
+      forceLabel.createSpan({ text: '强制覆写已变更目标' });
+
+      const approveBtn = approveRow.createEl('button', {
+        cls: 'sd-btn sd-btn-primary',
+        text: '确认审批入库',
+        attr: { type: 'button' }
+      });
+
+      approveBtn.addEventListener('click', async () => {
+        try {
+          const enabledItems = resolvedActions.filter(x => x.act.enabled);
+          for (const item of enabledItems) {
+            item.act.target_path = approvalCore.validateSafeTargetPath(item.act.target_path);
+            let latestDisk = null;
+            if (await vault.adapter.exists(item.act.target_path)) {
+              latestDisk = await vault.adapter.read(item.act.target_path);
+            }
+            const staleCheck = approvalCore.checkActionStaleness(item.act, latestDisk);
+            if (staleCheck.isStale && !st.forceOverwrite) {
+              showNotice(`存在过期或覆写冲突：${staleCheck.reason}。请勾选「强制覆写已变更目标」或打回重编。`, 9000);
+              return;
+            }
+          }
+
+          const applied = [];
+          const skipped = [];
+          for (const { act } of resolvedActions) {
+            if (!act.enabled) { skipped.push(act); continue; }
+            const writtenFile = await writeVaultText(vault, act.target_path, act.proposed_content);
+            if (act.operation === 'CREATE') {
+              const overviewFile = findOverviewForPath(ctx.app, act.target_path);
+              if (overviewFile) {
+                const oldOv = await vault.read(overviewFile);
+                const noteName = (writtenFile?.basename || act.target_path.split('/').pop().replace(/\.md$/i, ''));
+                const nextOv = contractCore.appendBacklinkToOverview(oldOv, noteName);
+                if (nextOv !== oldOv) await vault.modify(overviewFile, nextOv);
+              }
+            }
+            applied.push(act);
+          }
+
+          const archivedTo = await moveToArchive(vault, selected.source_file, false);
+          const logPath = '_wiki/log.md';
+          const prevLog = (await vault.adapter.exists(logPath))
+            ? await vault.adapter.read(logPath)
+            : contractCore.buildInitialLogMarkdown();
+          const nextLog = approvalCore.prependLogEntry(prevLog, {
+            outcome: 'approved',
+            sourceFile: selected.source_file,
+            archivedTo,
+            applied,
+            skipped
+          });
+          await writeVaultText(vault, logPath, nextLog);
+          await vault.adapter.remove(selected.filePath);
+
+          showNotice(`入库完成：执行 ${applied.length} 个动作，已归档原素材并清理提案。`);
+          st.selectedPath = '';
+          st.forceOverwrite = false;
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        } catch (error) {
+          showNotice(`审批入库失败：${error.message}`, 9000);
+        }
+      });
+
+      // Rewrite row
+      const rewriteRow = footer.createDiv({ cls: 'sd-approval-rewrite-row' });
+      const feedbackInput = rewriteRow.createEl('textarea', {
+        cls: 'sd-input sd-approval-feedback',
+        placeholder: '填写打回批注意见（例如：请拆成两篇、补充供应商风险）…'
+      });
+      const rewriteBtn = rewriteRow.createEl('button', {
+        cls: 'sd-btn',
+        text: '打回重编',
+        attr: { type: 'button' }
+      });
+      rewriteBtn.addEventListener('click', async () => {
+        const fb = feedbackInput.value.trim();
+        if (!fb) {
+          showNotice('请先填写打回修改意见。');
+          return;
+        }
+        try {
+          const nextJson = {
+            ...selected,
+            status: 'needs_rewrite',
+            updated_at: approvalCore.formatTimestamp(),
+            feedback_history: [...(selected.feedback_history || []), { timestamp: approvalCore.formatTimestamp(), feedback: fb }]
+          };
+          delete nextJson.filePath;
+          await vault.adapter.write(selected.filePath, JSON.stringify(nextJson, null, 2));
+          await copyText(approvalCore.buildRewritePrompt(selected, fb));
+          showNotice('已写回批注并复制「按批注重编」口令，可直接发给 Claudian。');
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        } catch (error) {
+          showNotice(`写回重编状态失败：${error.message}`);
+        }
+      });
+
+      // Reject row
+      const rejectRow = footer.createDiv({ cls: 'sd-approval-btn-row' });
+      const rejectArchLabel = rejectRow.createEl('label', { cls: 'sd-check-label' });
+      const rejectArchCb = rejectArchLabel.createEl('input', { cls: 'sd-approval-reject-archive', type: 'checkbox' });
+      rejectArchCb.checked = st.rejectArchive;
+      rejectArchCb.addEventListener('change', () => { st.rejectArchive = rejectArchCb.checked; });
+      rejectArchLabel.createSpan({ text: '同时将原素材移入 _原始归档/已拒绝/' });
+
+      const rejectBtn = rejectRow.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: '拒绝并删除提案',
+        attr: { type: 'button' }
+      });
+      rejectBtn.addEventListener('click', async () => {
+        try {
+          const archivedTo = rejectArchCb.checked ? await moveToArchive(vault, selected.source_file, true) : '';
+          const logPath = '_wiki/log.md';
+          const prevLog = (await vault.adapter.exists(logPath))
+            ? await vault.adapter.read(logPath)
+            : contractCore.buildInitialLogMarkdown();
+          const nextLog = approvalCore.prependLogEntry(prevLog, {
+            outcome: 'rejected',
+            sourceFile: selected.source_file,
+            archivedTo,
+            reason: feedbackInput.value.trim()
+          });
+          await writeVaultText(vault, logPath, nextLog);
+          await vault.adapter.remove(selected.filePath);
+          showNotice('已拒绝并删除提案。');
+          st.selectedPath = '';
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        } catch (error) {
+          showNotice(`拒绝提案失败：${error.message}`);
+        }
+      });
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.wikiApproval) card.wikiApproval = { inboxFolder: '_收件箱', stagingFolder: '_待审批' };
+      new re.Setting(containerEl)
+        .setName('收件箱目录')
+        .addText(t => t.setValue(card.wikiApproval.inboxFolder || '_收件箱').onChange(v => {
+          card.wikiApproval.inboxFolder = v.trim() || '_收件箱';
+          editorModal.opts.save();
+        }));
+      new re.Setting(containerEl)
+        .setName('待审批目录')
+        .addText(t => t.setValue(card.wikiApproval.stagingFolder || '_待审批').onChange(v => {
+          card.wikiApproval.stagingFolder = v.trim() || '_待审批';
+          editorModal.opts.save();
+        }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '知识入库审批',
+      templateLabel: '知识入库审批',
+      description: '可视化审阅 Claudian 生成的待入库提案 Diff、冲突预警与一键入库'
     });
   }
 })();

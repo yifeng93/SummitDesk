@@ -128,11 +128,16 @@
 
       const core = createWikiContractCore();
       const st = getState(card);
-      const mdFiles = (ctx?.app?.vault?.getMarkdownFiles?.() || []).map(f => ({
-        ...f,
-        fileRef: f,
-        frontmatter: ctx?.app?.metadataCache?.getFileCache?.(f)?.frontmatter || f?.cache?.frontmatter
-      }));
+      const rawFiles = ctx?.app?.vault?.getFiles?.() || ctx?.app?.vault?.getMarkdownFiles?.() || [];
+      const mdFiles = rawFiles.map(f => {
+        const cache = ctx?.app?.metadataCache?.getFileCache?.(f) || f?.cache;
+        return {
+          ...f,
+          fileRef: f,
+          frontmatter: cache?.frontmatter,
+          links: cache?.links || f?.links || []
+        };
+      });
       const allProjects = core.collectDepartmentProjects(mdFiles, deptFolder, st.sortBy);
       const archivedCount = allProjects.filter(p => p.status === '已归档').length;
 
@@ -247,11 +252,38 @@
         if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}` });
 
         const foot = item.createDiv({ cls: 'sd-project-foot' });
-        const subBadge = foot.createEl('button', {
+        const footLeft = foot.createDiv({ cls: 'sd-project-foot-left' });
+        const subBadge = footLeft.createEl('button', {
           cls: 'sd-subnotes-badge',
-          text: `${proj.subNoteCount} 篇知识页`,
+          text: `${proj.subNoteCount} 篇知识页${proj.attachmentCount ? ` · ${proj.attachmentCount} 个附件` : ''}`,
           attr: { type: 'button' }
         });
+        if (proj.unlinkedAttachments && proj.unlinkedAttachments.length > 0) {
+          const syncBtn = footLeft.createEl('button', {
+            cls: 'sd-btn-ghost sd-sync-attachments-btn',
+            text: `同步 ${proj.unlinkedAttachments.length} 个未关联附件`,
+            attr: { type: 'button' }
+          });
+          syncBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+              const oldText = await ctx.app.vault.read(rawFile);
+              const nextText = core.appendAttachmentsToOverview(oldText, proj.unlinkedAttachments);
+              if (nextText !== oldText) {
+                await ctx.app.vault.modify(rawFile, nextText);
+              }
+              if (rawFile.cache) {
+                const existingLinks = Array.isArray(rawFile.cache.links) ? rawFile.cache.links : [];
+                rawFile.cache.links = [...existingLinks, ...proj.unlinkedAttachments.map(a => ({ link: a.name }))];
+              }
+              if (typeof re !== 'undefined' && re.Notice) new re.Notice(`已同步 ${proj.unlinkedAttachments.length} 个附件双链至 ${rawFile.basename}。`);
+              containerEl.empty();
+              cardDef.render(ctx, card, containerEl);
+            } catch (error) {
+              if (typeof re !== 'undefined' && re.Notice) new re.Notice(`同步附件失败：${error.message}`);
+            }
+          });
+        }
         if (proj.updated) foot.createSpan({ cls: 'sd-project-updated', text: `更新 ${proj.updated}` });
 
         const drawer = item.createDiv({ cls: 'sd-subnotes-drawer' });
@@ -260,8 +292,8 @@
         const renderDrawer = () => {
           drawer.empty();
           if (drawer.hidden) return;
-          if (!proj.subNotes.length) {
-            drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页' });
+          if (!proj.subNotes.length && !proj.attachments?.length) {
+            drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页与附件' });
           } else {
             for (const sub of proj.subNotes) {
               const subRow = drawer.createDiv({ cls: 'sd-subnote-row' });
@@ -274,6 +306,19 @@
               subRow.createSpan({ cls: 'sd-type-badge', text: sub.type });
               if (sub.validity !== 'current') {
                 subRow.createSpan({ cls: 'sd-validity-badge', text: sub.validity === 'superseded' ? '已替代' : '已失效' });
+              }
+            }
+            for (const att of proj.attachments || []) {
+              const attRow = drawer.createDiv({ cls: 'sd-subnote-row sd-attachment-row' });
+              const linkBtn = attRow.createEl('button', {
+                cls: 'sd-subnote-link',
+                text: att.name,
+                attr: { type: 'button' }
+              });
+              linkBtn.addEventListener('click', () => openVaultFile(ctx, att.file?.fileRef || att.file));
+              attRow.createSpan({ cls: 'sd-type-badge', text: att.ext.toUpperCase() });
+              if (proj.unlinkedAttachments?.some(u => u.path === att.path)) {
+                attRow.createSpan({ cls: 'sd-validity-badge', text: '未挂链' });
               }
             }
           }
