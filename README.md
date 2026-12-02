@@ -1,95 +1,116 @@
-# SummitDesk（内部开发手册）
+# SummitDesk
 
-**SummitDesk** 是一套运行在 macOS Obsidian 桌面端内的个人工作台插件（基于 `carrot-home 2.2.3` 深度瘦身二开），将**飞书日常执行（日历 + 任务，不落盘）**与 **Obsidian 部门知识库契约（`_项目总览.md` + Claudian）**统一在多仪表盘界面中。
+**SummitDesk** 是一款运行在 macOS Obsidian 桌面端内的个人工作台与知识库协作插件（基于 `carrot-home 2.2.3` / `ondreu/Hearth` MIT 源码精简扩展），以极简单行顶栏、清晰排版密度与本机安全边界，将**飞书日常执行**与 **Obsidian 模型无关 LLM Wiki 2.0** 统一在一个轻量多仪表盘内。
 
 ---
 
-## 目录导航
+## 核心特性
 
-### 当前基线仓库结构（Task 1 执行前）
+1. **极致工作区视野与 Linear/Raycast 极简 UI**
+   - `~36px` 极简单行顶栏：左区仪表盘名称标签切换、中区 `28px` 极薄搜索框（筛选条聚焦浮现）、右区弱化 `SummitDesk` 字标与整理开关，最大程度把页面空间留给工作卡片。
+   - 全局设计令牌（`28px` 统一控件高度、4 级排版字阶、`tabular-nums` 等宽数字、`:focus-visible` 焦点环、`@container` 卡片级分屏自适应、无边框状态点与柔色微标签）。
+
+2. **飞书日常工作台（内存直连，绝不写入笔记库）**
+   - **飞书日历**：今日日程 / 未来 7 天双视图、参会 RSVP 状态展示、直达飞书会议或日程链接（无链接条目不展示为可点击）。
+   - **飞书任务**：紧凑日期清单（默认已完成限 5 条，行内短日期标签）与看板双视图，支持快速创建（UUID `client_token`）、勾选完成与修改截止日期；写回 15s 超时即抛 `UNCERTAIN_WRITE` 提醒核对，绝不静默重试。
+   - **凭据本机隔离**：App ID/Secret 与 OAuth Token 仅保存在 `~/.config/summitdesk/credentials.json`（目录 `0o700`、文件 `0o600`），严禁写入随 OneDrive 同步的 `data.json` 或备份导出 JSON。
+
+3. **模型无关 LLM Wiki 2.0 架构**
+   - **跨模型标准入口**：`AGENTS.md` 为权威入口，`CLAUDE.md` 与 `GEMINI.md` 为轻指针；无论接入 Claude / Gemini / Codex / Cursor 或本地模型，均先读 `_wiki/CONVENTIONS.md` 与确定性自动重建的全局地图 `_wiki/index.md`。
+   - **两级扁平部门/项目与三类项目形态（`project_kind`）**：
+     - `direction`（长期主题/战略思考）
+     - `initiative`（活动/交付项目，含 `used_modules`）
+     - `asset`（可复用模块/资产，自带 `## 历次活动应用记录表`）
+   - **项目附件自动探测与一键挂链**：自动扫描项目目录下 `.jpg`/`.jpeg`/`.png`/`.pdf`/`.txt`，检测未挂链文件并在部门项目卡一键追加 `[[文件名.ext]]` 至 `_项目总览.md` 并同步刷新 `_wiki/index.md`。
+
+4. **可视化入库审批中心（`wiki-approval`）**
+   - 形成 `_收件箱/` → 大模型生成 `_待审批/<proposal_id>.json` → SummitDesk 审批中心看 Diff / 编辑 → 确认入库（写目标笔记 + 补反链 + 倒序写 `_wiki/log.md` + 归档原件 + 删除临时 JSON + 重建 `_wiki/index.md`）的完整闭环。
+   - **GitHub 式智能折叠 Diff & 吸底决策栏**：大段未改行默认折叠仅留前后 3 行上下文，标注 `+N / -M`；业务冲突使用琥珀色提示、磁盘 SHA 变更使用红色阻塞预警；支持 `↑/↓` 键盘切换队列、收件箱原稿弹窗预览、`打回重编` 批注抽屉（`Cmd/Ctrl+Enter` 提交）以及 `拒绝并删除提案`。
+
+---
+
+## 目录结构
+
 ```text
 .
-├── AGENTS.md                       # Agent 开工规则、Superpowers 工作流与安全红线
-├── CLAUDE.md                       # 指向 AGENTS.md 的入口指针
-├── README.md                       # 本开发手册
-├── docs/
-│   ├── vision.md                   # 项目愿景与二期边界
-│   └── superpowers/
-│       ├── specs/2026-12-02-summitdesk-mvp-design.md   # MVP 权威设计规格书
-│       └── plans/2026-12-02-summitdesk-mvp.md          # 11 个 TDD 任务实施计划
-└── carrot-home-2.2.3/              # 上游基线源码（Task 1 将其提升重构至根目录并清理）
-```
-
-### Task 1 迁移完成后的目标插件结构
-```text
-.
+├── AGENTS.md                       # 仓库开发与架构规则（Agent 必读）
+├── CLAUDE.md                       # 指向 AGENTS.md 的开发仓入口指针
+├── README.md                       # 项目说明与开发/部署手册
 ├── manifest.json / versions.json / package.json / LICENSE / NOTICE.md
 ├── main.js / styles.css            # 编译产物（由 scripts/build-runtime.cjs 生成）
-├── resources/defaults.json         # 默认日常工作台布局（无示例笔记）
+├── docs/
+│   ├── dev/home-base-hooks.md      # src/home-base.js 底座钩子速查
+│   └── vision.md                   # 产品愿景、当前已落地状态与后续演进边界
+├── resources/defaults.json         # 默认极简双仪表盘配置（日常工作台 + 审批中心）
 ├── scripts/
-│   ├── build-runtime.cjs           # 拼接 src/*.js -> main.js
-│   ├── verify-release.cjs          # 清单、安全规则与 CSS 作用域校验
-│   └── install-to-vault.cjs        # 部署三件套到指定 Obsidian 库（不覆盖 data.json）
+│   ├── build-runtime.cjs           # 拼接 20 个 src/*.js 与 src/styles/* -> main.js / styles.css
+│   ├── verify-release.cjs          # 发布产物、安全红线与 CSS 作用域校验
+│   ├── install-to-vault.cjs        # 部署构建三件套到指定 Vault（保留原有 data.json）
+│   └── seed-sample-vault.cjs       # 生成三部门 LLM Wiki 2.0 合成样例库（含有效媒体附件与测试提案）
 ├── src/
 │   ├── home-base.js                # 精简 Hearth/Carrot 多仪表盘与网格底座
-│   ├── summit-brand-and-slim.js    # SummitDesk 品牌、卡片裁剪与无示例首启
-│   ├── feishu-credentials.js       # ~/.config/summitdesk/credentials.json (0600) 隔离与防泄漏
-│   ├── feishu-auth.js              # 127.0.0.1 OAuth 回调 + 手动兜底 + 单飞续期
-│   ├── feishu-api.js               # Calendar v4 & Task v2 客户端（含 UNCERTAIN_WRITE）
+│   ├── summit-brand-and-slim.js    # 品牌定制、卡片选择器裁剪与无示例首启
+│   ├── modal-style.js / backup-reliability.js / dashboard-shortcuts.js / tooltip-policy.js
+│   ├── workbench-polish.js         # 单行顶栏注入、切回局部刷新与 60s 飞书节流
+│   ├── feishu-credentials.js / feishu-auth.js / feishu-api.js
 │   ├── feishu-tasks-core.js / feishu-tasks-card.js / feishu-calendar-card.js
-│   ├── wiki-contract-core.js / wiki-scaffold.js
+│   ├── wiki-contract-core.js       # 契约模板、_wiki/index.md 确定性生成器与共享 Vault/DOM 工具
+│   ├── wiki-scaffold.js            # 契约初始化/升级、新建部门/项目/知识页弹窗与 6 条命令
+│   ├── wiki-approval-core.js / wiki-approval-card.js
 │   ├── dept-projects-card.js / dept-recent-card.js
-│   └── summit-settings.js          # 飞书集成与知识库契约设置页
+│   ├── summit-settings.js          # 飞书集成与知识库契约设置页
+│   └── styles/
+│       ├── base.css                # 底座原始样式（只读保留）
+│       └── summit.css              # SummitDesk 作用域样式（.sd-*）
 └── tests/*.test.cjs                # Node 22+ 单元测试与 jsdom E2E 测试
 ```
 
 ---
 
-## 快速开发命令（Node.js 22+，Task 1 完成后生效）
+## 快速开发与部署（Node.js 22+）
 
 ```sh
-# 1. 安装开发依赖（jsdom / moment）
+# 1. 安装依赖
 npm ci
 
-# 2. 构建 main.js、检查语法、校验发布规则、跑全量测试
+# 2. 构建产物、校验发布门禁并跑全量测试（全量必须退出码 0）
 node scripts/build-runtime.cjs
 node --check main.js
 node scripts/verify-release.cjs
 node --test tests/*.test.cjs
 
-# 3. 部署到指定 Obsidian 测试/正式库（不触碰已有 data.json）
+# 3. 部署到指定 Obsidian Vault（不覆盖已有 data.json）
 node scripts/install-to-vault.cjs --vault "/path/to/your/ObsidianVault"
-# 或使用软链方便热重载调试：
+# 或创建软链热重载调试：
 node scripts/install-to-vault.cjs --vault "/path/to/your/ObsidianVault" --symlink
+
+# 4. 可选：在指定目录生成 LLM Wiki 2.0 三部门合成样例库
+node scripts/seed-sample-vault.cjs --target "$HOME/Desktop/SummitDesk-Sample-Vault" --install-plugin --force
 ```
 
 ---
 
-## 飞书自建应用前置配置速查
+## 飞书自建应用前置配置
 
 真机联调前，请在飞书开放平台（[open.feishu.cn](https://open.feishu.cn)）自建应用后台完成：
 
-1. **安全设置 → 重定向 URL**：
-   - 添加 `http://127.0.0.1:17890/feishu/callback`（端口可在插件「飞书集成」设置中修改）
-2. **权限管理 → 开通用户身份权限（User Scope）**：
+1. **安全设置 → 重定向 URL**：添加 `http://127.0.0.1:17890/feishu/callback`（端口可在插件设置中修改）。
+2. **权限管理 → 开通 8 项最小 User Scope**：
    | Scope | 用途 |
    | --- | --- |
-   | `offline_access` | 获取 `refresh_token` 实现无感自动续期 |
+   | `offline_access` | 获取 `refresh_token` 实现无感续期 |
    | `calendar:calendar:readonly` | 获取个人主日历 ID |
    | `calendar:calendar.event:read` | 读取日程与循环例会实例（`instance_view`） |
    | `task:task:read` | 读取「我的任务」与任务详情 |
    | `task:task:write` | 新建任务、勾选完成/重开、修改截止日期、移动分组 |
    | `task:tasklist:read` | 读取任务清单列表 |
-   | `task:section:read` | 读取任务清单下的分组（Section） |
-   | `contact:user.base:readonly` | 获取当前用户名与 `open_id`（新建任务默认指派给自己） |
-3. 发布一次自建应用版本使权限生效；本机凭据将仅保存在 `~/.config/summitdesk/credentials.json`（`0600`），绝不随 OneDrive 同步。
+   | `task:section:read` | 读取任务清单分组（Section） |
+   | `contact:user.base:readonly` | 获取当前用户名与 `open_id` |
+3. 发布应用版本后，在插件「飞书集成」设置中填入 App ID / App Secret 并点击授权；凭据仅保存在 `~/.config/summitdesk/credentials.json`（`0600`）。
 
 ---
 
-## 核心文档与开源署名
+## 开源许可与致谢
 
-- 开发规范：[AGENTS.md](AGENTS.md)
-- 产品愿景：[docs/vision.md](docs/vision.md)
-- 设计规格：[docs/superpowers/specs/2026-12-02-summitdesk-mvp-design.md](docs/superpowers/specs/2026-12-02-summitdesk-mvp-design.md)
-- 实施计划：[docs/superpowers/plans/2026-12-02-summitdesk-mvp.md](docs/superpowers/plans/2026-12-02-summitdesk-mvp.md)
-- 开源致谢：SummitDesk 基于 [carrot-tree/carrot-home](https://github.com/carrot-tree/carrot-home)（2.2.3，MIT）与 [ondreu/Hearth](https://github.com/ondreu/Hearth)（MIT，`Copyright (c) 2026 ondreu`）源码进行精简与扩展，完整保留上游 MIT 许可与署名。
+- 本项目遵循 [LICENSE](LICENSE)（MIT）。
+- 底层多仪表盘与网格底座基于 [carrot-tree/carrot-home](https://github.com/carrot-tree/carrot-home)（2.2.3，MIT）与 [ondreu/Hearth](https://github.com/ondreu/Hearth)（MIT）精简和扩展，署名与许可声明见 [NOTICE.md](NOTICE.md)。
