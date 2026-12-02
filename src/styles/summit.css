@@ -1,0 +1,480 @@
+/* SummitDesk scoped styles (.sd-*) respecting Obsidian theme CSS variables */
+.sd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.sd-card-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sd-seg-group,
+.sd-pill-group,
+.sd-cal-nav,
+.sd-dept-actions,
+.sd-tasks-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.sd-seg-btn,
+.sd-pill,
+.sd-btn,
+.sd-btn-ghost,
+.sd-icon-btn {
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+  padding: 3px 8px;
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+
+.sd-seg-btn.is-active,
+.sd-pill.is-active,
+.sd-btn-primary {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+}
+
+.sd-btn-ghost {
+  background: transparent;
+}
+
+.sd-icon-btn {
+  padding: 2px 6px;
+}
+
+.sd-input,
+.sd-select {
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border-radius: var(--radius-s);
+  padding: 3px 6px;
+  font-size: var(--font-ui-smaller);
+}
+
+.sd-sync-time {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.sd-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  border: 1px dashed var(--background-modifier-border);
+}
+
+.sd-empty-title {
+  font-weight: 600;
+}
+
+.sd-empty-desc,
+.sd-empty-inline,
+.sd-loading {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.sd-error-inline {
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: rgba(var(--color-red-rgb, 220, 53, 69), 0.12);
+  color: var(--text-error, var(--color-red));
+  font-size: var(--font-ui-smaller);
+}
+
+/* Feishu Calendar */
+.sd-cal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.sd-cal-day-header {
+  font-weight: 600;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.sd-cal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-cal-event {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+
+.sd-cal-event:hover {
+  background: var(--background-modifier-hover);
+}
+
+.sd-cal-bar {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--background-modifier-border);
+  flex-shrink: 0;
+}
+
+.sd-cal-now .sd-cal-bar {
+  background: var(--interactive-accent);
+}
+
+.sd-cal-soon .sd-cal-bar {
+  background: var(--color-orange, #e69f00);
+}
+
+.sd-cal-declined {
+  opacity: 0.55;
+}
+
+.sd-cal-declined .sd-cal-summary {
+  text-decoration: line-through;
+}
+
+.sd-cal-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-cal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.sd-rsvp-badge {
+  padding: 1px 5px;
+  border-radius: var(--radius-s);
+  font-size: 11px;
+  background: var(--background-primary);
+}
+
+.sd-rsvp-accept {
+  color: var(--color-green, #2ea043);
+}
+
+.sd-rsvp-tentative {
+  color: var(--color-orange, #d29922);
+}
+
+.sd-cal-summary {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Feishu Tasks */
+.sd-quick-create-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sd-quick-create-title {
+  flex: 1;
+}
+
+.sd-tasks-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.sd-kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+
+.sd-kanban-col {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 120px;
+}
+
+.sd-kanban-col.is-drag-over {
+  border-color: var(--interactive-accent);
+}
+
+.sd-kanban-col-head,
+.sd-agenda-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: var(--font-ui-smaller);
+}
+
+.sd-badge-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.sd-kanban-col-items,
+.sd-agenda-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sd-task-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.sd-task-item.is-done .sd-task-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.sd-task-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-task-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.sd-due-badge {
+  border: none;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  border-radius: var(--radius-s);
+  padding: 1px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sd-due-badge.is-overdue {
+  color: var(--text-error, var(--color-red));
+  background: rgba(var(--color-red-rgb, 220, 53, 69), 0.12);
+}
+
+.sd-due-popover {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+}
+
+/* Department Dashboard Cards */
+.sd-projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.sd-projects-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.sd-project-head,
+.sd-project-foot,
+.sd-recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sd-project-title,
+.sd-recent-title,
+.sd-subnote-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-normal);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sd-project-title:hover,
+.sd-recent-title:hover,
+.sd-subnote-link:hover {
+  color: var(--interactive-accent);
+}
+
+.sd-project-summary,
+.sd-project-field {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.sd-status-badge,
+.sd-type-badge,
+.sd-project-pill,
+.sd-validity-badge,
+.sd-subnotes-badge {
+  padding: 1px 6px;
+  border-radius: var(--radius-s);
+  font-size: 11px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+}
+
+.sd-subnotes-badge {
+  cursor: pointer;
+}
+
+.sd-subnotes-drawer {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-subnote-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sd-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-recent-row {
+  padding: 5px 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+}
+
+.sd-recent-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sd-recent-updated,
+.sd-project-updated {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sd-note-inactive {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+/* Settings & Modal */
+.sd-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sd-settings-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-settings-status {
+  font-weight: 600;
+}
+
+.sd-settings-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.sd-scopes-details {
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.sd-scopes-list {
+  margin: 6px 0 0 18px;
+  font-size: var(--font-ui-smaller);
+}
+
+.mod-community-plugin .sd-modal .modal-title {
+  font-weight: 600;
+}

@@ -26,7 +26,8 @@ const runtimeModules = [
   'src/wiki-contract-core.js',
   'src/wiki-scaffold.js',
   'src/dept-projects-card.js',
-  'src/dept-recent-card.js'
+  'src/dept-recent-card.js',
+  'src/summit-settings.js'
 ];
 
 const runtime = runtimeModules
