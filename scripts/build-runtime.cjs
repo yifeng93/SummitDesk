@@ -18,7 +18,8 @@ const runtimeModules = [
   'src/tooltip-policy.js',
   'src/summit-brand-and-slim.js',
   'src/feishu-credentials.js',
-  'src/feishu-auth.js'
+  'src/feishu-auth.js',
+  'src/feishu-api.js'
 ];
 
 const runtime = runtimeModules
