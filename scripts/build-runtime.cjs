@@ -19,7 +19,8 @@ const runtimeModules = [
   'src/summit-brand-and-slim.js',
   'src/feishu-credentials.js',
   'src/feishu-auth.js',
-  'src/feishu-api.js'
+  'src/feishu-api.js',
+  'src/feishu-tasks-core.js'
 ];
 
 const runtime = runtimeModules
