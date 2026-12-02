@@ -24,7 +24,9 @@ const runtimeModules = [
   'src/feishu-calendar-card.js',
   'src/feishu-tasks-card.js',
   'src/wiki-contract-core.js',
-  'src/wiki-scaffold.js'
+  'src/wiki-scaffold.js',
+  'src/dept-projects-card.js',
+  'src/dept-recent-card.js'
 ];
 
 const runtime = runtimeModules

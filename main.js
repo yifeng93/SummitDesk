@@ -1679,7 +1679,7 @@ function carrotBackupReliabilityCore({kinds, defaults = {}}) {
 /* 2.2 workbench: local refresh without rebuilding the dashboard, 60s Feishu focus throttle,
  * and an optional title surface that never changes header measurements. */
 function carrotWorkbenchCore() {
-  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap'];
+  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap', 'dept-projects', 'dept-recent'];
   const feishuKinds = ['feishu-calendar', 'feishu-tasks'];
   const FEISHU_FOCUS_THROTTLE_MS = 60_000;
   const titleMode = settings => ['auto', 'always', 'none'].includes(settings?.headerReadability) ? settings.headerReadability : 'none';
@@ -1730,6 +1730,14 @@ function carrotWorkbenchCore() {
     this.register(() => { window.clearTimeout(this.__carrotFocusRefreshTimer); this.liveRefreshDebounced.cancel(); });
     this.addCommand({ id: 'refresh-workbench-data', name: '刷新工作台数据', callback: () => this.refreshDataCards(core.dataKinds) });
     this.registerEvent(this.app.workspace.on('file-open', () => this.liveRefreshDebounced()));
+    if (typeof this.app.metadataCache?.on === 'function') {
+      this.registerEvent(this.app.metadataCache.on('changed', () => this.refreshDataCards(['dept-projects', 'dept-recent'])));
+    }
+    if (typeof this.app.vault?.on === 'function') {
+      for (const evt of ['create', 'delete', 'rename']) {
+        this.registerEvent(this.app.vault.on(evt, () => this.refreshDataCards(['dept-projects', 'dept-recent'])));
+      }
+    }
     this.whenHomeLayoutReady(() => {
       const bookmarks = this.app.internalPlugins.getPluginById('bookmarks')?.instance;
       if (typeof bookmarks?.on === 'function') this.registerEvent(bookmarks.on('changed', () => this.liveRefreshDebounced()));
@@ -4916,3 +4924,504 @@ function createWikiScaffoldService(plugin) {
 if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined') {
   module.exports = { createWikiScaffoldService };
 }
+
+/* Department Projects Dashboard card: scans type:project_overview notes in a bound department directory. */
+;(() => {
+  function openVaultFile(ctx, file) {
+    if (!file) return;
+    const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
+    leaf?.openFile?.(file);
+  }
+
+  function statusClass(status) {
+    switch (status) {
+      case '进行中': return 'sd-status-active';
+      case '筹备中': return 'sd-status-planning';
+      case '暂停': return 'sd-status-paused';
+      case '已归档': return 'sd-status-archived';
+      default: return 'sd-status-active';
+    }
+  }
+
+  class QuickUpdateProjectModal extends re.Modal {
+    constructor(app, projectItem, core, onSaved) {
+      super(app);
+      this.projectItem = projectItem;
+      this.core = core;
+      this.onSaved = onSaved;
+    }
+
+    onOpen() {
+      this.modalEl?.classList?.add('sd-modal');
+      this.titleEl.setText(`快速更新：${this.projectItem.project}`);
+      const draft = {
+        summary: this.projectItem.summary || '',
+        progress: this.projectItem.progress || '',
+        nextStep: this.projectItem.nextStep || '',
+        status: this.projectItem.status || '进行中',
+        pinned: Boolean(this.projectItem.pinned)
+      };
+
+      new re.Setting(this.contentEl).setName('一句话简介 (summary)').addText((t) => {
+        t.setValue(draft.summary).onChange((v) => { draft.summary = v; });
+      });
+      new re.Setting(this.contentEl).setName('当前进展 (progress)').addText((t) => {
+        t.setValue(draft.progress).onChange((v) => { draft.progress = v; });
+      });
+      new re.Setting(this.contentEl).setName('下一步计划 (next_step)').addText((t) => {
+        t.setValue(draft.nextStep).onChange((v) => { draft.nextStep = v; });
+      });
+      new re.Setting(this.contentEl).setName('项目状态 (status)').addDropdown((dd) => {
+        for (const s of PROJECT_STATUS_ORDER) dd.addOption(s, s);
+        dd.setValue(draft.status).onChange((v) => { draft.status = v; });
+      });
+      new re.Setting(this.contentEl).setName('置顶项目 (pinned)').addToggle((tg) => {
+        tg.setValue(draft.pinned).onChange((v) => { draft.pinned = v; });
+      });
+      new re.Setting(this.contentEl).addButton((btn) => btn
+        .setButtonText('保存更新')
+        .setCta()
+        .onClick(async () => {
+          try {
+            await this.app.fileManager.processFrontMatter(this.projectItem.file, (fm) => {
+              fm.status = draft.status;
+              fm.pinned = draft.pinned;
+              fm.summary = draft.summary;
+              fm.progress = draft.progress;
+              fm.next_step = draft.nextStep;
+              fm.updated = this.core.formatLocalDate();
+            });
+            this.close();
+            this.onSaved?.();
+          } catch (error) {
+            new re.Notice(`保存项目更新失败：${error.message}`);
+          }
+        }));
+    }
+
+    onClose() { this.contentEl.empty(); }
+  }
+
+  const cardStateMap = new WeakMap();
+
+  function getState(card) {
+    let st = cardStateMap.get(card);
+    if (!st) {
+      const cfg = card?.deptProjects || {};
+      st = {
+        statusFilter: 'all',
+        showArchived: Boolean(cfg.showArchived),
+        viewMode: cfg.viewMode === 'list' ? 'list' : 'cards',
+        sortBy: cfg.sortBy || 'default',
+        expandedProjects: new Set()
+      };
+      cardStateMap.set(card, st);
+    }
+    return st;
+  }
+
+  const cardDef = {
+    kind: 'dept-projects',
+    templates: [{
+      id: 'dept-projects',
+      name: '部门项目',
+      icon: 'folder-kanban',
+      build: () => ({
+        kind: 'dept-projects',
+        title: '部门项目',
+        w: 12,
+        h: 6,
+        deptProjects: {
+          departmentFolder: '',
+          viewMode: 'cards',
+          sortBy: 'default',
+          showArchived: false
+        }
+      })
+    }],
+    liveness: { mode: 'static' },
+    render(ctx, card, containerEl) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-dept-projects' });
+      const deptFolder = String(card?.deptProjects?.departmentFolder || '').trim();
+      if (!deptFolder) {
+        const box = root.createDiv({ cls: 'sd-empty-state' });
+        box.createDiv({ cls: 'sd-empty-title', text: '尚未绑定部门目录' });
+        box.createDiv({ cls: 'sd-empty-desc', text: '请在卡片设置中选择部门目录，或使用命令「新建部门与仪表盘」。' });
+        return;
+      }
+
+      const core = createWikiContractCore();
+      const st = getState(card);
+      const mdFiles = (ctx?.app?.vault?.getMarkdownFiles?.() || []).map(f => ({
+        ...f,
+        fileRef: f,
+        frontmatter: ctx?.app?.metadataCache?.getFileCache?.(f)?.frontmatter || f?.cache?.frontmatter
+      }));
+      const allProjects = core.collectDepartmentProjects(mdFiles, deptFolder, st.sortBy);
+      const archivedCount = allProjects.filter(p => p.status === '已归档').length;
+
+      // Header controls
+      const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-dept-toolbar' });
+      const filters = toolbar.createDiv({ cls: 'sd-pill-group' });
+      for (const opt of [
+        { id: 'all', label: '全部' },
+        { id: '进行中', label: '进行中' },
+        { id: '筹备中', label: '筹备中' },
+        { id: '暂停', label: '暂停' }
+      ]) {
+        const btn = filters.createEl('button', {
+          cls: `sd-pill${st.statusFilter === opt.id ? ' is-active' : ''}`,
+          text: opt.label,
+          attr: { type: 'button' }
+        });
+        btn.addEventListener('click', () => {
+          st.statusFilter = opt.id;
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        });
+      }
+
+      const archToggle = filters.createEl('button', {
+        cls: `sd-pill${st.showArchived ? ' is-active' : ''}`,
+        text: `已归档 (${archivedCount})`,
+        attr: { type: 'button' }
+      });
+      archToggle.addEventListener('click', () => {
+        st.showArchived = !st.showArchived;
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const actions = toolbar.createDiv({ cls: 'sd-dept-actions' });
+      const viewBtn = actions.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: st.viewMode === 'cards' ? '列表' : '卡片',
+        attr: { type: 'button' }
+      });
+      viewBtn.addEventListener('click', () => {
+        st.viewMode = st.viewMode === 'cards' ? 'list' : 'cards';
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const sortSel = actions.createEl('select', { cls: 'sd-select' });
+      for (const [val, label] of [['default', '默认排序'], ['updated', '最近更新'], ['name', '按名称']]) {
+        const o = sortSel.createEl('option', { text: label });
+        o.value = val;
+      }
+      sortSel.value = st.sortBy;
+      sortSel.addEventListener('change', () => {
+        st.sortBy = sortSel.value;
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const newProjBtn = actions.createEl('button', {
+        cls: 'sd-btn sd-btn-primary',
+        text: '+ 新建项目',
+        attr: { type: 'button' }
+      });
+      newProjBtn.addEventListener('click', () => ctx?.plugin?.wikiScaffold?.openProjectModal?.(deptFolder));
+
+      const visible = allProjects.filter((p) => {
+        if (st.statusFilter !== 'all') return p.status === st.statusFilter;
+        if (!st.showArchived && p.status === '已归档') return false;
+        return true;
+      });
+
+      if (!visible.length) {
+        root.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」下暂无符合条件的项目（需含 type: project_overview）。` });
+        return;
+      }
+
+      const listContainer = root.createDiv({
+        cls: st.viewMode === 'cards' ? 'sd-projects-grid' : 'sd-projects-list'
+      });
+
+      for (const proj of visible) {
+        const rawFile = proj.file?.fileRef || proj.file;
+        const item = listContainer.createDiv({ cls: 'sd-project-card' });
+        const head = item.createDiv({ cls: 'sd-project-head' });
+
+        const titleBtn = head.createEl('button', {
+          cls: 'sd-project-title',
+          text: `${proj.pinned ? '📌 ' : ''}${proj.project}`,
+          attr: { type: 'button' }
+        });
+        titleBtn.addEventListener('click', () => openVaultFile(ctx, rawFile));
+
+        const headRight = head.createDiv({ cls: 'sd-project-head-right' });
+        headRight.createSpan({ cls: `sd-status-badge ${statusClass(proj.status)}`, text: proj.status });
+
+        const editBtn = headRight.createEl('button', {
+          cls: 'sd-icon-btn sd-project-quick-edit',
+          text: '✎',
+          attr: { type: 'button', title: '快速更新项目' }
+        });
+        editBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          new QuickUpdateProjectModal(ctx.app, { ...proj, file: rawFile }, core, () => {
+            containerEl.empty();
+            cardDef.render(ctx, card, containerEl);
+          }).open();
+        });
+
+        if (proj.summary) item.createDiv({ cls: 'sd-project-summary', text: proj.summary });
+        if (proj.progress) item.createDiv({ cls: 'sd-project-field', text: `进展：${proj.progress}` });
+        if (proj.nextStep) item.createDiv({ cls: 'sd-project-field', text: `下一步：${proj.nextStep}` });
+
+        const foot = item.createDiv({ cls: 'sd-project-foot' });
+        const subBadge = foot.createEl('button', {
+          cls: 'sd-subnotes-badge',
+          text: `${proj.subNoteCount} 篇知识页`,
+          attr: { type: 'button' }
+        });
+        if (proj.updated) foot.createSpan({ cls: 'sd-project-updated', text: `更新 ${proj.updated}` });
+
+        const drawer = item.createDiv({ cls: 'sd-subnotes-drawer' });
+        drawer.hidden = !st.expandedProjects.has(proj.overviewPath);
+
+        const renderDrawer = () => {
+          drawer.empty();
+          if (drawer.hidden) return;
+          if (!proj.subNotes.length) {
+            drawer.createDiv({ cls: 'sd-empty-inline', text: '暂无子知识页' });
+          } else {
+            for (const sub of proj.subNotes) {
+              const subRow = drawer.createDiv({ cls: 'sd-subnote-row' });
+              const linkBtn = subRow.createEl('button', {
+                cls: `sd-subnote-link${sub.validity !== 'current' ? ' sd-note-inactive' : ''}`,
+                text: sub.basename,
+                attr: { type: 'button' }
+              });
+              linkBtn.addEventListener('click', () => openVaultFile(ctx, sub.file?.fileRef || sub.file));
+              subRow.createSpan({ cls: 'sd-type-badge', text: sub.type });
+              if (sub.validity !== 'current') {
+                subRow.createSpan({ cls: 'sd-validity-badge', text: sub.validity === 'superseded' ? '已替代' : '已失效' });
+              }
+            }
+          }
+          const addNoteBtn = drawer.createEl('button', {
+            cls: 'sd-btn-ghost sd-subnote-add',
+            text: '+ 新建知识页',
+            attr: { type: 'button' }
+          });
+          addNoteBtn.addEventListener('click', () => {
+            ctx?.plugin?.wikiScaffold?.openKnowledgeNoteModal?.(deptFolder, proj.projectDir);
+          });
+        };
+
+        renderDrawer();
+        subBadge.addEventListener('click', () => {
+          if (st.expandedProjects.has(proj.overviewPath)) st.expandedProjects.delete(proj.overviewPath);
+          else st.expandedProjects.add(proj.overviewPath);
+          drawer.hidden = !st.expandedProjects.has(proj.overviewPath);
+          renderDrawer();
+        });
+      }
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.deptProjects) card.deptProjects = { departmentFolder: '', viewMode: 'cards', sortBy: 'default', showArchived: false };
+      new re.Setting(containerEl)
+        .setName('绑定部门目录')
+        .setDesc('填写仓库中的部门文件夹路径（如：社群部门）。')
+        .addText((t) => t
+          .setPlaceholder('例如：社群部门')
+          .setValue(card.deptProjects.departmentFolder || '')
+          .onChange((v) => {
+            card.deptProjects.departmentFolder = v.trim();
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('默认展示模式')
+        .addDropdown((dd) => dd
+          .addOption('cards', '卡片网格')
+          .addOption('list', '紧凑列表')
+          .setValue(card.deptProjects.viewMode || 'cards')
+          .onChange((v) => {
+            card.deptProjects.viewMode = v;
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('默认排序')
+        .addDropdown((dd) => dd
+          .addOption('default', '默认（置顶与状态）')
+          .addOption('updated', '最近更新')
+          .addOption('name', '按项目名')
+          .setValue(card.deptProjects.sortBy || 'default')
+          .onChange((v) => {
+            card.deptProjects.sortBy = v;
+            editorModal.opts.save();
+          }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '部门项目',
+      templateLabel: '部门项目',
+      description: '扫描部门目录内 type: project_overview 项目总览页并支持快速更新'
+    });
+  }
+})();
+
+/* Department Recent Updates card: lists recent formal knowledge notes under a department folder. */
+;(() => {
+  function openVaultFile(ctx, file) {
+    if (!file) return;
+    const leaf = ctx?.app?.workspace?.getLeaf?.(false) || ctx?.app?.workspace?.getLeaf?.(true);
+    leaf?.openFile?.(file);
+  }
+
+  const cardStateMap = new WeakMap();
+
+  function getState(card) {
+    let st = cardStateMap.get(card);
+    if (!st) {
+      const cfg = card?.deptRecent || {};
+      st = {
+        includeInactive: Boolean(cfg.includeInactive),
+        includeOverviews: Boolean(cfg.includeOverviews)
+      };
+      cardStateMap.set(card, st);
+    }
+    return st;
+  }
+
+  const cardDef = {
+    kind: 'dept-recent',
+    templates: [{
+      id: 'dept-recent',
+      name: '部门最近更新',
+      icon: 'history',
+      build: () => ({
+        kind: 'dept-recent',
+        title: '部门最近更新',
+        w: 12,
+        h: 6,
+        deptRecent: {
+          departmentFolder: '',
+          count: 12,
+          includeOverviews: false,
+          includeInactive: false
+        }
+      })
+    }],
+    liveness: { mode: 'static' },
+    render(ctx, card, containerEl) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-dept-recent' });
+      const cfg = card?.deptRecent || {};
+      const deptFolder = String(cfg.departmentFolder || '').trim();
+      if (!deptFolder) {
+        const box = root.createDiv({ cls: 'sd-empty-state' });
+        box.createDiv({ cls: 'sd-empty-title', text: '尚未绑定部门目录' });
+        box.createDiv({ cls: 'sd-empty-desc', text: '请在卡片设置中填写部门文件夹路径。' });
+        return;
+      }
+
+      const core = createWikiContractCore();
+      const st = getState(card);
+      const mdFiles = (ctx?.app?.vault?.getMarkdownFiles?.() || []).map(f => ({
+        ...f,
+        fileRef: f,
+        frontmatter: ctx?.app?.metadataCache?.getFileCache?.(f)?.frontmatter || f?.cache?.frontmatter
+      }));
+
+      const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-recent-toolbar' });
+      const inactiveToggle = toolbar.createEl('button', {
+        cls: `sd-pill sd-recent-inactive-toggle${st.includeInactive ? ' is-active' : ''}`,
+        text: '显示已替代/已失效',
+        attr: { type: 'button' }
+      });
+      inactiveToggle.addEventListener('click', () => {
+        st.includeInactive = !st.includeInactive;
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const addNoteBtn = toolbar.createEl('button', {
+        cls: 'sd-btn sd-btn-primary',
+        text: '+ 新建知识页',
+        attr: { type: 'button' }
+      });
+      addNoteBtn.addEventListener('click', () => {
+        ctx?.plugin?.wikiScaffold?.openKnowledgeNoteModal?.(deptFolder);
+      });
+
+      const items = core.collectDepartmentRecentNotes(mdFiles, deptFolder, {
+        includeOverviews: Boolean(cfg.includeOverviews ?? st.includeOverviews),
+        includeInactive: st.includeInactive,
+        limit: Number(cfg.count || 12)
+      });
+
+      if (!items.length) {
+        root.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」暂无最近更新的知识页。` });
+        return;
+      }
+
+      const list = root.createDiv({ cls: 'sd-recent-list' });
+      for (const note of items) {
+        const inactive = note.validity !== 'current';
+        const row = list.createDiv({ cls: `sd-recent-row${inactive ? ' sd-note-inactive' : ''}` });
+        const left = row.createDiv({ cls: 'sd-recent-main' });
+        const titleBtn = left.createEl('button', {
+          cls: 'sd-recent-title',
+          text: note.basename,
+          attr: { type: 'button' }
+        });
+        titleBtn.addEventListener('click', () => openVaultFile(ctx, note.file?.fileRef || note.file));
+
+        const badges = row.createDiv({ cls: 'sd-recent-badges' });
+        if (note.project) badges.createSpan({ cls: 'sd-project-pill', text: note.project });
+        badges.createSpan({ cls: 'sd-type-badge', text: note.type });
+        if (inactive) {
+          badges.createSpan({
+            cls: 'sd-validity-badge',
+            text: note.validity === 'superseded' ? '已替代' : '已失效'
+          });
+        }
+        if (note.updated) badges.createSpan({ cls: 'sd-recent-updated', text: note.updated });
+      }
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.deptRecent) card.deptRecent = { departmentFolder: '', count: 12, includeOverviews: false, includeInactive: false };
+      new re.Setting(containerEl)
+        .setName('绑定部门目录')
+        .setDesc('填写仓库中的部门文件夹路径（如：社群部门）。')
+        .addText((t) => t
+          .setPlaceholder('例如：社群部门')
+          .setValue(card.deptRecent.departmentFolder || '')
+          .onChange((v) => {
+            card.deptRecent.departmentFolder = v.trim();
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('展示数量')
+        .addText((t) => t
+          .setValue(String(card.deptRecent.count ?? 12))
+          .onChange((v) => {
+            const num = Math.max(1, Math.min(200, Number(v) || 12));
+            card.deptRecent.count = num;
+            editorModal.opts.save();
+          }));
+      new re.Setting(containerEl)
+        .setName('包含项目总览页')
+        .addToggle((tg) => tg
+          .setValue(Boolean(card.deptRecent.includeOverviews))
+          .onChange((v) => {
+            card.deptRecent.includeOverviews = v;
+            editorModal.opts.save();
+          }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '部门最近更新',
+      templateLabel: '部门最近更新',
+      description: '展示部门目录下最新正式知识页（默认排除收件箱、草稿及失效页）'
+    });
+  }
+})();

@@ -1,7 +1,7 @@
 /* 2.2 workbench: local refresh without rebuilding the dashboard, 60s Feishu focus throttle,
  * and an optional title surface that never changes header measurements. */
 function carrotWorkbenchCore() {
-  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap'];
+  const dataKinds = ['tasks', 'recent', 'bookmarks', 'favorites', 'stats', 'search', 'heatmap', 'dept-projects', 'dept-recent'];
   const feishuKinds = ['feishu-calendar', 'feishu-tasks'];
   const FEISHU_FOCUS_THROTTLE_MS = 60_000;
   const titleMode = settings => ['auto', 'always', 'none'].includes(settings?.headerReadability) ? settings.headerReadability : 'none';
@@ -52,6 +52,14 @@ function carrotWorkbenchCore() {
     this.register(() => { window.clearTimeout(this.__carrotFocusRefreshTimer); this.liveRefreshDebounced.cancel(); });
     this.addCommand({ id: 'refresh-workbench-data', name: '刷新工作台数据', callback: () => this.refreshDataCards(core.dataKinds) });
     this.registerEvent(this.app.workspace.on('file-open', () => this.liveRefreshDebounced()));
+    if (typeof this.app.metadataCache?.on === 'function') {
+      this.registerEvent(this.app.metadataCache.on('changed', () => this.refreshDataCards(['dept-projects', 'dept-recent'])));
+    }
+    if (typeof this.app.vault?.on === 'function') {
+      for (const evt of ['create', 'delete', 'rename']) {
+        this.registerEvent(this.app.vault.on(evt, () => this.refreshDataCards(['dept-projects', 'dept-recent'])));
+      }
+    }
     this.whenHomeLayoutReady(() => {
       const bookmarks = this.app.internalPlugins.getPluginById('bookmarks')?.instance;
       if (typeof bookmarks?.on === 'function') this.registerEvent(bookmarks.on('changed', () => this.liveRefreshDebounced()));
