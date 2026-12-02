@@ -1,0 +1,12 @@
+.DS_Store
+node_modules/
+.obsidian/
+data.json
+share-install.json
+*.log
+.env
+.env.*
+
+# Local design evidence, previews and isolated Obsidian test vaults
+/output/
+/design-proposals/
