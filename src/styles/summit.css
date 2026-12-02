@@ -644,21 +644,21 @@ textarea.sd-input {
 /* Department Dashboard Cards */
 .sd-projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
 }
 
 .sd-projects-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .sd-project-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 11px 12px;
+  gap: 8px;
+  padding: 14px 15px;
   border-radius: var(--sd-radius-md);
   background: var(--sd-surface-subtle);
   border: 1px solid var(--sd-divider);
@@ -670,7 +670,14 @@ textarea.sd-input {
   border-color: var(--background-modifier-border);
 }
 
-.sd-project-head,
+.sd-project-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
 .sd-project-foot,
 .sd-recent-row {
   display: flex;
@@ -688,14 +695,14 @@ textarea.sd-input {
   white-space: nowrap;
 }
 
-.sd-project-title,
 .sd-recent-title,
 .sd-subnote-link {
   background: none;
   border: none;
   padding: 0;
   color: var(--text-normal);
-  font-weight: 600;
+  font-size: var(--sd-fs-body);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   min-width: 0;
@@ -706,14 +713,22 @@ textarea.sd-input {
 }
 
 .sd-project-title {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
   flex: 1;
-  font-size: var(--sd-fs-title);
-}
-
-.sd-recent-title,
-.sd-subnote-link {
-  font-size: var(--sd-fs-body);
-  font-weight: 500;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+  transition: color var(--sd-ease);
 }
 
 .sd-project-title:hover,
@@ -735,9 +750,11 @@ textarea.sd-input {
 .sd-project-field {
   font-size: var(--sd-fs-meta);
   color: var(--text-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Borderless Semantic Status Dots & Metadata Labels */
@@ -1533,6 +1550,12 @@ textarea.sd-input {
     border-bottom: 1px solid var(--sd-divider);
     padding-right: 0;
     padding-bottom: 8px;
+  }
+}
+
+@container sd-card (max-width: 420px) {
+  .sd-projects-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -167,4 +167,6 @@ test('src/styles/summit.css satisfies gemini-frontend-design tokens, focus-visib
   assert.match(css, /\.sd-task-item\.is-saving\b/);
   assert.match(css, /\.sd-approval-conflict-banner[\s\S]*--color-orange/);
   assert.match(css, /\.sd-approval-stale-banner[\s\S]*--text-error/);
+  assert.match(css, /\.sd-projects-grid\s*\{[^}]*minmax\(\s*360px\s*,\s*1fr\s*\)/);
+  assert.match(css, /\.sd-project-title\s*\{[^}]*white-space:\s*normal/);
 });
