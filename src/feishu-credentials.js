@@ -50,11 +50,12 @@ function createFeishuCredentialStore(customPath) {
   const fs = require('node:fs');
   const os = require('node:os');
   const path = require('node:path');
+  const proc = typeof process !== 'undefined' ? process : (() => { try { return require('node:process'); } catch { return null; } })();
 
   function getPath() {
     if (customPath && typeof customPath === 'string') return path.resolve(customPath);
-    if (typeof process !== 'undefined' && process.env && process.env.SUMMITDESK_CREDENTIALS_PATH) {
-      return path.resolve(process.env.SUMMITDESK_CREDENTIALS_PATH);
+    if (proc && proc.env && proc.env.SUMMITDESK_CREDENTIALS_PATH) {
+      return path.resolve(proc.env.SUMMITDESK_CREDENTIALS_PATH);
     }
     return path.join(os.homedir(), '.config', 'summitdesk', 'credentials.json');
   }
@@ -80,7 +81,7 @@ function createFeishuCredentialStore(customPath) {
     const dirPath = path.dirname(filePath);
     fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
     try { fs.chmodSync(dirPath, 0o700); } catch {}
-    const tmpPath = path.join(dirPath, `.credentials-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`);
+    const tmpPath = path.join(dirPath, `.credentials-${proc?.pid || 0}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`);
     try {
       fs.writeFileSync(tmpPath, JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });
       try { fs.chmodSync(tmpPath, 0o600); } catch {}

@@ -141,7 +141,7 @@ function installDOM(window, metrics) {
   return {durableListeners, observers, trackTarget};
 }
 
-async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {}) {
+async function openRuntime(t, {cards, settings = {}, layoutDeferred = false, freshInstall = false} = {}) {
   const errors = [], requests = [], notices = [], modals = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(error));
@@ -172,8 +172,8 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
   const commands = new Map(), types = new Map(), local = new Map(), files = new Map(), storage = new Map();
   const layoutReady = [], openedFiles = [];
   let view, tab, plugin, leaf;
-  let saved = Object.assign(structuredClone(defaults),{openOnStartup:false,setupStatus:'done'},settings);
-  if (cards) saved.dashboards[0].cards = cards.map((card,i) => ({id:'fixture-'+i,x:0,y:i*3,w:6,h:3,...card}));
+  let saved = freshInstall ? {} : Object.assign(structuredClone(defaults),{openOnStartup:false,setupStatus:'done'},settings);
+  if (!freshInstall && cards) saved.dashboards[0].cards = cards.map((card,i) => ({id:'fixture-'+i,x:0,y:i*3,w:6,h:3,...card}));
   class TFile {
     constructor(name, frontmatter = {}, content = '') {
       this.path = name; this.name = name.split('/').pop(); this.basename = this.name.replace(/\.md$/,'');
@@ -340,7 +340,7 @@ async function openRuntime(t, {cards, settings = {}, layoutDeferred = false} = {
     },
     MarkdownRenderer:{render:async (_app,md,el)=>{el.textContent=md;}},
     Notice:class {constructor(message){notices.push(message);}},requestUrl:noNetwork};
-  const desktopBuiltins = new Set(['fs','node:fs','path','node:path','os','node:os','http','node:http','crypto','node:crypto','url','node:url']);
+  const desktopBuiltins = new Set(['fs','node:fs','path','node:path','os','node:os','http','node:http','crypto','node:crypto','url','node:url','process','node:process']);
   const mod={exports:{}};
   runtime.runInContext(dom.getInternalVMContext())(mod,mod.exports,id=>{
     if (id === 'obsidian') return obsidian;

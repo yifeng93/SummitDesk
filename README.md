@@ -6,28 +6,22 @@
 
 ## 目录导航
 
-### 当前基线仓库结构（Task 1 执行前）
 ```text
 .
 ├── AGENTS.md                       # Agent 开工规则、Superpowers 工作流与安全红线
 ├── CLAUDE.md                       # 指向 AGENTS.md 的入口指针
 ├── README.md                       # 本开发手册
+├── manifest.json / versions.json / package.json / LICENSE / NOTICE.md
+├── main.js / styles.css            # 编译产物（由 scripts/build-runtime.cjs 生成）
 ├── docs/
 │   ├── vision.md                   # 项目愿景与二期边界
+│   ├── dev/home-base-hooks.md      # src/home-base.js 压缩底座钩子速查
 │   └── superpowers/
 │       ├── specs/2026-12-02-summitdesk-mvp-design.md   # MVP 权威设计规格书
 │       └── plans/2026-12-02-summitdesk-mvp.md          # 11 个 TDD 任务实施计划
-└── carrot-home-2.2.3/              # 上游基线源码（Task 1 将其提升重构至根目录并清理）
-```
-
-### Task 1 迁移完成后的目标插件结构
-```text
-.
-├── manifest.json / versions.json / package.json / LICENSE / NOTICE.md
-├── main.js / styles.css            # 编译产物（由 scripts/build-runtime.cjs 生成）
 ├── resources/defaults.json         # 默认日常工作台布局（无示例笔记）
 ├── scripts/
-│   ├── build-runtime.cjs           # 拼接 src/*.js -> main.js
+│   ├── build-runtime.cjs           # 拼接 src/*.js -> main.js 与 styles.css
 │   ├── verify-release.cjs          # 清单、安全规则与 CSS 作用域校验
 │   └── install-to-vault.cjs        # 部署三件套到指定 Obsidian 库（不覆盖 data.json）
 ├── src/
@@ -39,13 +33,16 @@
 │   ├── feishu-tasks-core.js / feishu-tasks-card.js / feishu-calendar-card.js
 │   ├── wiki-contract-core.js / wiki-scaffold.js
 │   ├── dept-projects-card.js / dept-recent-card.js
-│   └── summit-settings.js          # 飞书集成与知识库契约设置页
+│   ├── summit-settings.js          # 飞书集成与知识库契约设置页
+│   └── styles/
+│       ├── base.css                # 底座原始样式（只读保留）
+│       └── summit.css              # SummitDesk 作用域样式（.sd-*）
 └── tests/*.test.cjs                # Node 22+ 单元测试与 jsdom E2E 测试
 ```
 
 ---
 
-## 快速开发命令（Node.js 22+，Task 1 完成后生效）
+## 快速开发命令（Node.js 22+）
 
 ```sh
 # 1. 安装开发依赖（jsdom / moment）
