@@ -168,13 +168,19 @@ test('settings index places Feishu and Wiki entries at top and routes render ful
     env.tab.navigate('wiki');
     await new Promise(r => setTimeout(r, 15));
     const wikiText = env.tab.containerEl.textContent;
+    assert.match(wikiText, /AGENTS\.md/);
     assert.match(wikiText, /_wiki\/CONVENTIONS\.md/);
+    assert.match(wikiText, /_wiki\/LOCAL_RULES\.md/);
+    assert.match(wikiText, /_wiki\/index\.md/);
     assert.match(wikiText, /CLAUDE\.md/);
+    assert.match(wikiText, /GEMINI\.md/);
     const wikiBtns = [...env.tab.containerEl.querySelectorAll('button')];
-    for (const label of ['初始化知识库契约', '新建部门与仪表盘', '新建项目', '新建规范知识页']) {
+    for (const label of ['初始化知识库契约', '同步/升级契约', '重建全局总目录', '知识库一键体检', '新建部门与仪表盘', '新建项目', '新建规范知识页']) {
       const b = wikiBtns.find(btn => btn.textContent.includes(label));
       assert.ok(b, `missing button ${label}`);
-      b.click();
+    }
+    for (const label of ['初始化知识库契约', '新建部门与仪表盘', '新建项目', '新建规范知识页']) {
+      wikiBtns.find(btn => btn.textContent.includes(label)).click();
     }
     await new Promise(r => setTimeout(r, 15));
     assert.deepEqual(env.scaffoldCalls, ['init', 'dept', 'proj', 'note']);

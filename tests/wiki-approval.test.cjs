@@ -507,3 +507,80 @@ test('wiki-approval folds long unchanged diffs inline and supports ArrowDown que
   assert.equal(savedP2.status, 'needs_rewrite');
   assert.equal(savedP2.feedback_history[0].feedback, '快捷键打回测试');
 });
+
+test('wiki-approval surfaces patch fallback warnings, >2000 line diff truncation notice, and sets data-sd-dirty on edit', async () => {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://vault.invalid/' });
+  const { window } = dom;
+  const { document, Element } = window;
+  Object.assign(Element.prototype, {
+    createEl(tag, opts = {}) {
+      const el = document.createElement(tag);
+      if (typeof opts === 'string') opts = { cls: opts };
+      if (opts.cls) el.className = opts.cls;
+      if (opts.text != null) el.textContent = opts.text;
+      for (const [k, v] of Object.entries(opts.attr || {})) el.setAttribute(k, v);
+      for (const k of ['type', 'value', 'placeholder']) if (opts[k] != null) el[k] = opts[k];
+      this.append(el);
+      return el;
+    },
+    createDiv(opts) { return this.createEl('div', opts); },
+    createSpan(opts) { return this.createEl('span', opts); },
+    empty() { this.replaceChildren(); }
+  });
+
+  const core = createWikiApprovalCore();
+  const hugeOrig = Array.from({ length: 2050 }, (_, i) => `line-${i + 1}`).join('\n');
+  const disk = new Map();
+  disk.set('社群/大文档/长页.md', hugeOrig);
+  disk.set('_待审批/p-big.json', JSON.stringify({
+    proposal_id: 'p-big',
+    status: 'pending',
+    source_file: '_收件箱/big.txt',
+    source_summary: '大文档与回退警告测试',
+    actions: [{
+      action_id: 'a1',
+      operation: 'UPDATE',
+      target_path: '社群/大文档/长页.md',
+      original_sha256: core.sha256Text(hugeOrig),
+      edits: [{ mode: 'replace', find: '不存在的旧文本片段', replace: '文末追加内容' }],
+      enabled: true
+    }]
+  }));
+
+  const vault = {
+    adapter: {
+      exists: async (p) => disk.has(p) || p === '_待审批' || p === '_收件箱',
+      read: async (p) => disk.get(p),
+      write: async (p, c) => { disk.set(p, c); },
+      list: async (dir) => ({ files: [...disk.keys()].filter(k => k.startsWith(dir + '/')), folders: [] })
+    }
+  };
+  const registered = new Map();
+  const sandbox = {
+    window, document, globalThis: null,
+    navigator: { clipboard: { writeText: async () => {} } },
+    re: { Modal: class {}, Notice: class {}, normalizePath: p => p, setIcon() {} },
+    WIKI_EXCLUDED_DIRS, createWikiContractCore, createWikiApprovalCore,
+    summitRegisterCard(def) { registered.set(def.kind, def); return def; },
+    console, setTimeout, clearTimeout
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/wiki-approval-card.js'), 'utf8'), sandbox);
+
+  const def = registered.get('wiki-approval');
+  const container = document.body.createDiv();
+  await def.render({ app: { vault } }, def.templates[0].build(), container);
+
+  assert.match(container.textContent, /补丁回退警告.*不存在的旧文本片段/);
+  const trunc = container.querySelector('.sd-diff-truncated');
+  assert.ok(trunc, 'should render explicit truncation notice when file exceeds 2000 lines');
+  assert.match(trunc.textContent, /2000/);
+
+  const rootEl = container.querySelector('.sd-wiki-approval');
+  assert.equal(rootEl.dataset.sdDirty, undefined);
+  const pathInp = container.querySelector('.sd-approval-path-input');
+  pathInp.value = '社群/大文档/长页2.md';
+  pathInp.dispatchEvent(new window.Event('input'));
+  assert.equal(rootEl.dataset.sdDirty, 'true');
+});

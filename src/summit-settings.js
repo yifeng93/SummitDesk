@@ -49,7 +49,7 @@
       route: 'wiki',
       icon: 'book-open-check',
       title: '知识库契约与快捷脚手架',
-      desc: '检查 CONVENTIONS.md / CLAUDE.md 状态，一键新建部门仪表盘、项目与规范知识页'
+      desc: '检查 AGENTS.md / CONVENTIONS.md / LOCAL_RULES.md 状态，一键升级契约、新建项目与体检'
     }, (r) => this.navigate(r));
 
     const head = container.querySelector('.hearth-settings-index-head');
@@ -253,25 +253,31 @@
       tab,
       container,
       '知识库契约与快捷脚手架',
-      '以 Vault 内 Markdown + YAML 为单一真源，驱动部门仪表盘与 Claudian / LLM 协作。'
+      '以 Vault 内 Markdown + YAML 为单一真源，驱动部门仪表盘与多模型（Claude / Gemini / Codex）协作。'
     );
     const adapter = tab.app?.vault?.adapter;
     const statusBox = body.createDiv({ cls: 'sd-settings-card' });
-    const convExists = adapter ? await adapter.exists('_wiki/CONVENTIONS.md') : false;
-    const claudeExists = adapter ? await adapter.exists('CLAUDE.md') : false;
+    const statusChecks = [
+      'AGENTS.md',
+      '_wiki/CONVENTIONS.md',
+      '_wiki/LOCAL_RULES.md',
+      '_wiki/index.md',
+      'CLAUDE.md',
+      'GEMINI.md'
+    ];
+    const results = await Promise.all(statusChecks.map(async (p) => [p, adapter ? await adapter.exists(p) : false]));
 
     const appendWikiStatusRow = (label, ready) => {
       const row = statusBox.createDiv({ cls: 'sd-wiki-status-row' });
       row.createSpan({ cls: 'sd-wiki-status-name', text: `${label}：` });
       row.createSpan({ cls: `sd-status-chip ${ready ? 'is-ok' : 'is-idle'}`, text: ready ? '已就绪' : '未初始化' });
     };
-    appendWikiStatusRow('_wiki/CONVENTIONS.md', convExists);
-    appendWikiStatusRow('CLAUDE.md', claudeExists);
+    for (const [label, ready] of results) appendWikiStatusRow(label, ready);
 
     const scaffold = tab.plugin?.wikiScaffold;
     new re.Setting(body)
       .setName('初始化知识库契约')
-      .setDesc('创建 _wiki/CONVENTIONS.md、CLAUDE.md、工作日志/ 与 _收件箱/（已存在文件严格跳过不覆盖）。')
+      .setDesc('创建 AGENTS.md、_wiki/CONVENTIONS.md、_wiki/LOCAL_RULES.md 等入口与系统目录（已存在文件严格跳过不覆盖）。')
       .addButton((btn) => btn
         .setButtonText('初始化知识库契约')
         .setCta()
@@ -284,6 +290,29 @@
         }));
 
     new re.Setting(body)
+      .setName('同步/升级知识库契约与总目录')
+      .setDesc('刷新系统契约文件与 _wiki/index.md，严格保留 _wiki/LOCAL_RULES.md 与 _wiki/log.md。')
+      .addButton((btn) => btn
+        .setButtonText('同步/升级契约')
+        .onClick(async () => {
+          const res = await scaffold?.upgradeWikiContract?.();
+          if (res) {
+            new re.Notice(`契约已升级（${res.updated.length} 项），LOCAL_RULES 与审批日志已保留。`);
+            renderWikiPage(tab, container);
+          }
+        }))
+      .addButton((btn) => btn
+        .setButtonText('重建全局总目录')
+        .onClick(async () => {
+          await scaffold?.rebuildWikiIndex?.();
+          new re.Notice('已重建 _wiki/index.md 全局总目录。');
+          renderWikiPage(tab, container);
+        }))
+      .addButton((btn) => btn
+        .setButtonText('知识库一键体检')
+        .onClick(() => scaffold?.openHealthModal?.()));
+
+    new re.Setting(body)
       .setName('新建部门与仪表盘')
       .setDesc('创建部门根目录并自动添加「部门项目 + 部门最近更新」专属仪表盘。')
       .addButton((btn) => btn
@@ -292,7 +321,7 @@
 
     new re.Setting(body)
       .setName('新建项目（含总览页）')
-      .setDesc('在部门下创建项目目录及标准 _项目总览.md（type: project_overview）。')
+      .setDesc('在部门下创建项目目录及同名项目总览页 <项目>.md（type: project_overview）。')
       .addButton((btn) => btn
         .setButtonText('新建项目')
         .onClick(() => scaffold?.openProjectModal?.()));

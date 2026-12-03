@@ -20,32 +20,32 @@ test('seedSampleVault builds an LLM Wiki 2.0 3-dept synthetic vault with _wiki/i
     assert.equal(res.targetDir, targetDir);
 
     // Core model-agnostic contract files + generated _wiki/index.md
-    for (const rel of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '_wiki/CONVENTIONS.md', '_wiki/log.md', '_wiki/index.md', '工作日志/2026-12-02.md']) {
+    for (const rel of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '_wiki/CONVENTIONS.md', '_wiki/LOCAL_RULES.md', '_wiki/log.md', '_wiki/index.md', '工作日志/2026-12-02.md']) {
       assert.equal(fs.existsSync(path.join(targetDir, rel)), true, `missing ${rel}`);
     }
 
     // 3 departments with direction / initiative / asset + 5 file types (.md, .txt, .png, .jpg, .pdf)
     for (const rel of [
-      '社群/社群整体发展与思考/_项目总览.md',
+      '社群/社群整体发展与思考/社群整体发展与思考.md',
       '社群/社群整体发展与思考/2026社群增长与留存飞轮思考.md',
-      '社群/2026春季校友沙龙/_项目总览.md',
+      '社群/2026春季校友沙龙/2026春季校友沙龙.md',
       '社群/2026春季校友沙龙/学员反馈与评分.md',
       '社群/2026春季校友沙龙/附件/沙龙海报设计稿.png',
       '社群/2026春季校友沙龙/附件/场地平面图.jpg',
       '社群/2026春季校友沙龙/附件/未关联_现场布置清单.txt',
-      '社群/模块-破冰工作坊/_项目总览.md',
+      '社群/模块-破冰工作坊/模块-破冰工作坊.md',
       '社群/模块-破冰工作坊/主持话术与物料清单.md',
-      '后勤/后勤供应链优化思考/_项目总览.md',
-      '后勤/华东场地与餐饮年度采购/_项目总览.md',
+      '后勤/后勤供应链优化思考/后勤供应链优化思考.md',
+      '后勤/华东场地与餐饮年度采购/华东场地与餐饮年度采购.md',
       '后勤/华东场地与餐饮年度采购/供应商红黑榜.md',
       '后勤/华东场地与餐饮年度采购/附件/餐饮供应商报价单.pdf',
       '后勤/华东场地与餐饮年度采购/附件/未关联_茶歇实拍.jpg',
-      '后勤/模块-线下签到与动线标准包/_项目总览.md',
-      'IT/组织AI工具链与知识库演进规划/_项目总览.md',
-      'IT/飞书与知识库自动化联动/_项目总览.md',
+      '后勤/模块-线下签到与动线标准包/模块-线下签到与动线标准包.md',
+      'IT/组织AI工具链与知识库演进规划/组织AI工具链与知识库演进规划.md',
+      'IT/飞书与知识库自动化联动/飞书与知识库自动化联动.md',
       'IT/飞书与知识库自动化联动/附件/签到流程图.png',
       'IT/飞书与知识库自动化联动/附件/接口字段说明.txt',
-      '可复用资产/跨部门活动预算与复盘模板/_项目总览.md'
+      '可复用资产/跨部门活动预算与复盘模板/跨部门活动预算与复盘模板.md'
     ]) {
       const full = path.join(targetDir, rel);
       assert.equal(fs.existsSync(full), true, `missing ${rel}`);
@@ -76,7 +76,7 @@ test('seedSampleVault builds an LLM Wiki 2.0 3-dept synthetic vault with _wiki/i
     // Compounding proposal 1: dual UPDATE (event feedback + reusable module history table) with real SHAs
     const approvalCore = createWikiApprovalCore();
     const feedbackText = fs.readFileSync(path.join(targetDir, '社群/2026春季校友沙龙/学员反馈与评分.md'), 'utf8');
-    const moduleText = fs.readFileSync(path.join(targetDir, '社群/模块-破冰工作坊/_项目总览.md'), 'utf8');
+    const moduleText = fs.readFileSync(path.join(targetDir, '社群/模块-破冰工作坊/模块-破冰工作坊.md'), 'utf8');
     const propFeedback = JSON.parse(fs.readFileSync(path.join(targetDir, '_待审批/prop-20261202-salon-feedback.json'), 'utf8'));
     assert.equal(propFeedback.status, 'pending');
     assert.equal(propFeedback.actions.length, 2);

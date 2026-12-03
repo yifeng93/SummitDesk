@@ -196,6 +196,7 @@ function seedSampleVault({
     fs.mkdirSync(path.join(resolved, dir), { recursive: true });
   }
   writeOut(resolved, '_wiki/CONVENTIONS.md', contract.buildConventionsMarkdown());
+  writeOut(resolved, '_wiki/LOCAL_RULES.md', contract.buildLocalRulesMarkdown());
   writeOut(resolved, '_wiki/log.md', contract.buildInitialLogMarkdown());
   writeOut(resolved, 'AGENTS.md', contract.buildAgentsMd());
   writeOut(resolved, 'CLAUDE.md', contract.buildClaudeMd());
@@ -215,7 +216,7 @@ updated: "2026-12-02"
 `);
 
   // 2. Department 1: 社群 (direction + initiative + asset)
-  writeOut(resolved, '社群/社群整体发展与思考/_项目总览.md', `---
+  writeOut(resolved, '社群/社群整体发展与思考/社群整体发展与思考.md', `---
 type: project_overview
 project_kind: direction
 department: "社群"
@@ -253,8 +254,8 @@ updated: "2026-12-02"
 
 # 2026社群增长与留存飞轮思考
 
-- 每次活动（如 [[社群/2026春季校友沙龙/_项目总览|2026春季校友沙龙]]）必须沉淀活动模块真实评分。
-- 把已验证高分模块固化到 [[社群/模块-破冰工作坊/_项目总览|模块-破冰工作坊]]，供后续新活动直接复用。
+- 每次活动（如 [[社群/2026春季校友沙龙/2026春季校友沙龙|2026春季校友沙龙]]）必须沉淀活动模块真实评分。
+- 把已验证高分模块固化到 [[社群/模块-破冰工作坊/模块-破冰工作坊|模块-破冰工作坊]]，供后续新活动直接复用。
 `);
   writeOut(resolved, '社群/社群整体发展与思考/会员分层与年费定位决策.md', `---
 type: decision
@@ -292,7 +293,7 @@ updated: "2026-12-01"
 - 待补充破冰工作坊环节实测效果并回写 [[模块-破冰工作坊]]。
 `;
 
-  writeOut(resolved, '社群/2026春季校友沙龙/_项目总览.md', `---
+  writeOut(resolved, '社群/2026春季校友沙龙/2026春季校友沙龙.md', `---
 type: project_overview
 project_kind: initiative
 department: "社群"
@@ -423,7 +424,7 @@ updated: "2026-11-25"
 ## 项目附件
 
 `;
-  writeOut(resolved, '社群/模块-破冰工作坊/_项目总览.md', icebreakerOverviewMd);
+  writeOut(resolved, '社群/模块-破冰工作坊/模块-破冰工作坊.md', icebreakerOverviewMd);
   writeOut(resolved, '社群/模块-破冰工作坊/主持话术与物料清单.md', `---
 type: topic
 department: "社群"
@@ -439,7 +440,7 @@ updated: "2026-11-25"
 `);
 
   // 3. Department 2: 后勤 (direction + initiative + asset)
-  writeOut(resolved, '后勤/后勤供应链优化思考/_项目总览.md', `---
+  writeOut(resolved, '后勤/后勤供应链优化思考/后勤供应链优化思考.md', `---
 type: project_overview
 project_kind: direction
 department: "后勤"
@@ -482,7 +483,7 @@ updated: "2026-11-30"
 ## 慎用 / 黑榜
 - **快优搭建**：2026秋季活动背板晚到3小时，列入黑榜。
 `;
-  writeOut(resolved, '后勤/华东场地与餐饮年度采购/_项目总览.md', `---
+  writeOut(resolved, '后勤/华东场地与餐饮年度采购/华东场地与餐饮年度采购.md', `---
 type: project_overview
 project_kind: initiative
 department: "后勤"
@@ -534,7 +535,7 @@ updated: "2026-11-26"
   writeOut(resolved, '后勤/华东场地与餐饮年度采购/附件/餐饮供应商报价单.pdf', makeValidPdf('Catering Vendor Quotation 2026'));
   writeOut(resolved, '后勤/华东场地与餐饮年度采购/附件/未关联_茶歇实拍.jpg', makeValidJpeg());
 
-  writeOut(resolved, '后勤/模块-线下签到与动线标准包/_项目总览.md', `---
+  writeOut(resolved, '后勤/模块-线下签到与动线标准包/模块-线下签到与动线标准包.md', `---
 type: project_overview
 project_kind: asset
 department: "后勤"
@@ -586,7 +587,7 @@ updated: "2026-11-20"
 `);
 
   // 4. Department 3: IT (direction + initiative)
-  writeOut(resolved, 'IT/组织AI工具链与知识库演进规划/_项目总览.md', `---
+  writeOut(resolved, 'IT/组织AI工具链与知识库演进规划/组织AI工具链与知识库演进规划.md', `---
 type: project_overview
 project_kind: direction
 department: "IT"
@@ -643,7 +644,7 @@ updated: "2026-11-29"
 - 现场采用第三方二维码签到工具核销入场。
 - 流程参考 [[签到流程图.png]] 与字段定义 [[接口字段说明.txt]]。
 `;
-  writeOut(resolved, 'IT/飞书与知识库自动化联动/_项目总览.md', `---
+  writeOut(resolved, 'IT/飞书与知识库自动化联动/飞书与知识库自动化联动.md', `---
 type: project_overview
 project_kind: initiative
 department: "IT"
@@ -684,7 +685,7 @@ updated: "2026-12-01"
   writeOut(resolved, 'IT/飞书与知识库自动化联动/附件/接口字段说明.txt', 'open_id: 飞书用户唯一标识\nevent_id: 活动场次ID\ncheckin_at: 毫秒级签到时间戳\n');
 
   // 5. Department 4: 可复用资产 (cross-department asset project)
-  writeOut(resolved, '可复用资产/跨部门活动预算与复盘模板/_项目总览.md', `---
+  writeOut(resolved, '可复用资产/跨部门活动预算与复盘模板/跨部门活动预算与复盘模板.md', `---
 type: project_overview
 project_kind: asset
 department: "可复用资产"
@@ -773,7 +774,7 @@ updated: "2026-12-02"
       {
         action_id: 'act-2',
         operation: 'UPDATE',
-        target_path: '社群/模块-破冰工作坊/_项目总览.md',
+        target_path: '社群/模块-破冰工作坊/模块-破冰工作坊.md',
         department: '社群',
         ai_summary: '向可复用模块《模块-破冰工作坊》的历次活动应用记录表追加 2026春季校友沙龙 数据',
         conflict_warning: null,

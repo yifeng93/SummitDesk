@@ -292,6 +292,7 @@ function createWikiContractCore() {
 
 - \`AGENTS.md\`：全库模型无关标准入口（\`CLAUDE.md\` / \`GEMINI.md\` 为其轻指针）。
 - \`_wiki/index.md\`：**全局总目录地图**（由 SummitDesk 在新建、同步附件与审批入库时确定性自动重建；任何大模型问答或编译前必须先读此目录）。
+- \`_wiki/LOCAL_RULES.md\`：本知识库专属规则（如隐私脱敏名单、跨文档联动明细）；**插件「升级契约」时严格保留不覆盖**。
 - \`_wiki/CONVENTIONS.md\` & \`_wiki/log.md\`：本契约规范与倒序操作日志。
 - \`_收件箱/\`：日常口述逐字稿、会议速记与碎片纯文字素材（\`.md\`/\`.txt\`），等待大模型编译。
 - \`_待审批/\`：大模型生成的结构化 JSON 审批提案（\`<proposal_id>.json\`），由 SummitDesk「审批中心」渲染 Diff 与入库。**审批通过或拒绝后立即删除临时 JSON，并在 \`_wiki/log.md\` 记录归档。**
@@ -301,7 +302,7 @@ function createWikiContractCore() {
 
 ## 2. 三类项目模型（\`project_kind\`）与附件约定
 
-根目录按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下保持两级扁平结构 \`<部门>/<项目>/_项目总览.md\`，通过 Frontmatter 中的 \`project_kind\` 区分三种形态（缺失时默认视为 \`initiative\`）：
+根目录按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下保持两级扁平结构 \`<部门>/<项目>/<项目>.md\`（同名总览页，兼容历史 \`_项目总览.md\`，统一以 \`type: project_overview\` 识别），通过 Frontmatter 中的 \`project_kind\` 区分三种形态（缺失时默认视为 \`initiative\`）：
 
 1. \`direction\`（**长期主题**）：如「社群整体发展与思考」「组织AI工具链与知识库演进规划」，承载长期命题、策略思考与年度决策。
 2. \`initiative\`（**活动/交付项目**）：如「2026春季校友沙龙」，承载具体方案、预算结算、学员反馈、附件及 \`used_modules\`（双链引用所复用的模块）。
@@ -324,7 +325,7 @@ updated: 2026-12-02
 ---
 \`\`\`
 
-- **项目附件（\`附件/\`）**：人工放入 \`<部门>/<项目>/附件/\` 的 \`.jpg\` / \`.png\` / \`.pdf\` / \`.txt\` 文件，须在 \`_项目总览.md\` 的 \`## 项目附件\` 小节与相关知识页中用 \`[[附件名.ext]]\` 建立双链。SummitDesk 部门卡片会自动检测未关联附件并提供一键同步。
+- **项目附件（\`附件/\`）**：人工放入 \`<部门>/<项目>/附件/\` 的 \`.jpg\` / \`.png\` / \`.pdf\` / \`.txt\` 文件，须在项目总览页（\`<项目>.md\`）的 \`## 项目附件\` 小节与相关知识页中用 \`[[附件名.ext]]\` 建立双链。SummitDesk 部门卡片会自动检测未关联附件并提供一键同步。
 
 ## 3. 知识页分类、时效性（\`validity\`）与双向沉淀原则
 
@@ -383,10 +384,28 @@ updated: 2026-12-02
 
 ## 5. 知识库体检（Lint）规范
 
-当用户发出 **「知识库体检」** 口令时，大模型结合 \`_wiki/index.md\` 执行只读健康审计并向用户输出体检报告（如需修复则生成 \`_待审批/*.json\`）：
-1. 检查 \`_wiki/index.md\` 中标注「未挂链 N 个」的项目附件与孤立文档；
-2. 检查 \`initiative\` 的 \`used_modules\` 是否都能在全库 \`asset\` 模块中找到，并核对对应模块 \`## 历次活动应用记录表\` 是否遗漏该次活动效果沉淀；
-3. 检查同主题笔记是否存在未标 \`superseded\` 的口径冲突、或断链 \`[[...]]\`。
+当用户发出 **「知识库体检」** 口令时，可先建议用户在 SummitDesk 运行「知识库一键体检」获取确定性扫描结果，或结合 \`_wiki/index.md\` 执行只读健康审计并向用户输出体检报告（如需修复则生成 \`_待审批/*.json\`）：
+1. 检查根目录游离/空文件、断链 \`[[...]]\` 与 \`_wiki/index.md\` 中标注「未挂链 N 个」的项目附件；
+2. 检查已落地 \`initiative\` 的 \`used_modules\` 是否都能在全库 \`asset\` 模块中找到，并核对对应模块 \`## 历次活动应用记录表\` 是否遗漏该次活动效果沉淀；
+3. 检查同主题笔记是否存在未标 \`superseded\` 的口径冲突，以及长期挂起的「待核验/待补录」项。
+
+## 6. 迭代版本记录与替代标注边界
+
+- 发生实质口径变更时，**禁止在知识页正文堆积 AI 修订流水账**；若新方案根本替代旧版，保留旧页并改 \`validity: superseded\`（首行注明替代去向）；若就地迭代，文末仅留 1 行/次的精简「关键决策变更」（日期 + 变更结论），完整审批轨迹统一记入 \`_wiki/log.md\`。
+- 组织级隐私脱敏、实名名单与全库联动细则见 \`_wiki/LOCAL_RULES.md\`（若存在）。
+`;
+  }
+
+  function buildLocalRulesMarkdown() {
+    return `# _wiki/LOCAL_RULES.md — 本库专属规则（升级契约时保留）
+
+> 本文件由知识库所有者自行维护，SummitDesk 执行「同步/升级知识库契约」时**绝不覆盖**。可将组织级隐私脱敏名单、跨部门口径联动检查表或特定书写规范写在此处。
+
+## 一、人名与隐私脱敏规则
+- （按需填写：哪些内部工作人员/嘉宾可实名，哪些普通参与者反馈必须匿名脱敏。）
+
+## 二、口径联动检查清单
+- （按需填写：改动某类战略/预算/模块时，需联动核对哪些关联文档与总览页。）
 `;
   }
 
@@ -396,16 +415,17 @@ updated: 2026-12-02
 本知识库遵循 **LLM Wiki 2.0** 模型无关契约。无论你使用 Claude、Gemini、Codex、Cursor 还是本地开源 Agent，开始任何任务前请按以下顺序先读取上下文：
 1. \`@_wiki/CONVENTIONS.md\`（目录边界、三类项目 \`project_kind\`、YAML 与 JSON 协议）
 2. \`@_wiki/index.md\`（全库项目总目录与跨部门可复用模块速查表）
+3. \`@_wiki/LOCAL_RULES.md\`（若存在：本库专属隐私脱敏与全库联动规则，插件升级时保留）
 
 ## 一、日常检索与问答规则
 1. **先查地图再精读**：优先依据 \`_wiki/index.md\` 定位相关部门/项目/可复用模块与 \`validity: current\` 现行知识页，不盲目全库扫描，也不引用 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\`、\`_wiki/\` 或 \`review_status: draft\`。
 2. **区分三类项目语义**：\`direction\`（长期主题/发展思考）、\`initiative\`（具体活动/交付，关注方案/预算/反馈/\`used_modules\`）、\`asset\`（可复用模块，关注标准要点与 \`## 历次活动应用记录表\`）。
-3. **感知项目附件**：回答项目细节时结合 \`_项目总览.md\` 的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时使用 \`[[文件名.ext]]\` 双链。
+3. **感知项目附件**：回答项目细节时结合项目总览页（\`<项目>.md\`，兼容历史 \`_项目总览.md\`）的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时使用 \`[[文件名.ext]]\` 双链。
 4. **单一真源**：飞书日历与任务在 SummitDesk 工作台直连管理，不批量转存为笔记。
 
 ## 二、收到「处理新信息」口令时（Inbox → 审批提案）
 1. 检查 \`_收件箱/\` 中尚无对应 \`_待审批/*.json\` 的 \`.md\` / \`.txt\` 文件。
-2. 结合 \`_wiki/index.md\`、所属项目 \`_项目总览.md\` 与相关正式页判断归属与口径冲突；若新信息推翻旧结论/预算/评级，填写 \`conflict_warning\`。
+2. 结合 \`_wiki/index.md\`、所属项目总览页与相关正式页判断归属与口径冲突；若新信息推翻旧结论/预算/评级，填写 \`conflict_warning\`。
 3. **双向复利沉淀**：若素材涉及某次活动（\`initiative\`）的学员反馈或执行复盘，须在同一份提案 \`actions\` 中**同步更新活动反馈页与所用模块（\`asset\`）的 \`## 历次活动应用记录表\`**。
 4. 只写 \`_待审批/prop-YYYYMMDD-<slug>.json\`（\`UPDATE\` 必须计算 \`original_sha256\`），**严禁直接修改正式目录或移动 \`_收件箱/\` 原件**。
 
@@ -415,6 +435,9 @@ updated: 2026-12-02
 
 ## 四、收到「知识库体检」口令时
 1. 对照 \`_wiki/CONVENTIONS.md\` 第 5 节执行断链、未挂链附件、\`used_modules\` 漏记反馈表、以及未标 \`superseded\` 口径冲突审计，并输出修复建议（必要时生成 \`_待审批/\` 提案）。
+
+## 五、精简演进与替代标注
+1. 发生实质口径变更时，禁止在正文堆积冗长 AI 修订流水账；根本替代旧版时保留旧页并将 \`validity\` 改为 \`superseded\`（首行注明替代去向）；就地演进时文末仅留 1 行/次「关键决策变更」，完整记录见 \`_wiki/log.md\`。
 `;
   }
 
@@ -502,16 +525,7 @@ ${body}`;
     return String(text || '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').trim() || '—';
   }
 
-  function buildWikiIndexMarkdown(files, { generatedAt = formatLocalDate() } = {}) {
-    const list = Array.isArray(files) ? files : [];
-    const activeFiles = list.filter((f) => {
-      if (!f || typeof f.path !== 'string') return false;
-      if (isExcludedPath(f.path)) return false;
-      const fm = getFrontmatter(f);
-      if (safeStr(fm.review_status) === 'draft') return false;
-      return true;
-    });
-
+  function collectDepartmentBundles(activeFiles) {
     const priorityDepts = ['社群', '后勤', 'IT', '可复用资产'];
     const deptSet = new Set();
     for (const f of activeFiles) {
@@ -531,12 +545,23 @@ ${body}`;
       }
       return a.localeCompare(b, 'zh-CN');
     });
-
-    const deptBundles = departments.map((dept) => ({
+    return departments.map((dept) => ({
       dept,
       projects: collectDepartmentProjects(activeFiles, dept, 'default')
     }));
+  }
 
+  function buildWikiIndexMarkdown(files, { generatedAt = formatLocalDate() } = {}) {
+    const list = Array.isArray(files) ? files : [];
+    const activeFiles = list.filter((f) => {
+      if (!f || typeof f.path !== 'string') return false;
+      if (isExcludedPath(f.path)) return false;
+      const fm = getFrontmatter(f);
+      if (safeStr(fm.review_status) === 'draft') return false;
+      return true;
+    });
+
+    const deptBundles = collectDepartmentBundles(activeFiles);
     const allProjects = deptBundles.flatMap(b => b.projects);
     const allAssets = allProjects.filter(p => p.projectKind === 'asset');
     const totalCurrentNotes = allProjects.reduce((acc, p) => acc + p.subNotes.filter(n => n.validity === 'current').length, 0);
@@ -548,17 +573,17 @@ ${body}`;
       '',
       `> 最近重建：${generatedAt} ｜ 由 SummitDesk 自动维护。任何大模型（Claude / Gemini / Codex / 本地模型）回答问题或处理 \`_收件箱/\` 前请先通读本页定位目标文档。`,
       '',
-      `- **全库概览**：${departments.length} 个部门 ｜ ${allProjects.length} 个项目/主题 ｜ ${allAssets.length} 个可复用模块 ｜ ${totalCurrentNotes} 篇现行知识页 ｜ ${totalAttachments} 个附件${totalUnlinked ? `（其中未挂链 ${totalUnlinked} 个）` : ''}`,
+      `- **全库概览**：${deptBundles.length} 个部门 ｜ ${allProjects.length} 个项目/主题 ｜ ${allAssets.length} 个可复用模块 ｜ ${totalCurrentNotes} 篇现行知识页 ｜ ${totalAttachments} 个附件${totalUnlinked ? `（其中未挂链 ${totalUnlinked} 个）` : ''}`,
       '',
       '## 跨部门可复用模块速查表',
       ''
     ];
 
     if (allAssets.length) {
-      lines.push('| 模块 | 归属部门 | 状态 | 一句话定位 | 总览路径 |');
-      lines.push('| --- | --- | --- | --- | --- |');
+      lines.push('| 模块 | 归属部门 | 状态 | 一句话定位 |');
+      lines.push('| --- | --- | --- | --- |');
       for (const asset of allAssets) {
-        lines.push(`| [[${asset.overviewPath}\\|${escapeCell(asset.project)}]] | ${escapeCell(asset.department)} | ${escapeCell(asset.status)} | ${escapeCell(asset.summary)} | \`${asset.overviewPath}\` |`);
+        lines.push(`| [[${asset.overviewPath}\\|${escapeCell(asset.project)}]] | ${escapeCell(asset.department)} | ${escapeCell(asset.status)} | ${escapeCell(asset.summary)} |`);
       }
     } else {
       lines.push('_暂无标记为 `project_kind: asset` 的可复用模块。_');
@@ -582,6 +607,11 @@ ${body}`;
             ? ` · 附件 ${p.attachmentCount} 个${p.unlinkedAttachments.length ? `（未挂链 ${p.unlinkedAttachments.length} 个）` : ''}`
             : '';
           const modNote = p.usedModules.length ? ` · 复用模块：${p.usedModules.join('、')}` : '';
+          if (p.status === '已归档') {
+            const subCountNote = p.subNotes.length ? ` · 含 ${p.subNotes.length} 篇归档页` : '';
+            lines.push(`- **[[${p.overviewPath}|${p.project}]]** \`${p.status}\`${p.summary ? ` — ${p.summary}` : ''}${subCountNote}${attNote}`);
+            continue;
+          }
           lines.push(`- **[[${p.overviewPath}|${p.project}]]** \`${p.status}\`${p.summary ? ` — ${p.summary}` : ''}${modNote}${attNote}`);
           const activeSubs = p.subNotes.filter(n => n.validity === 'current');
           for (const sub of activeSubs) {
@@ -735,7 +765,153 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
         return f;
       }
     }
-    return app?.vault?.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
+    const dirName = dir.split('/').pop();
+    return app?.vault?.getAbstractFileByPath?.(`${prefix}${dirName}.md`)
+      || app?.vault?.getAbstractFileByPath?.(`${prefix}_项目总览.md`)
+      || null;
+  }
+
+  function auditWikiHealth(files) {
+    const list = Array.isArray(files) ? files : [];
+    const ENTRY_FILES = new Set(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
+    const PENDING_RE = /(待核验|待补录|待确认|待补|\bTODO\b|\bTBD\b)/g;
+
+    const emptyOrRootStray = [];
+    const brokenLinks = [];
+    const unlinkedAttachments = [];
+    const pendingMarkers = [];
+    const moduleSyncIssues = [];
+
+    const activeFiles = [];
+    const allRelSet = new Set();
+    const allBasenameSet = new Set();
+
+    for (const f of list) {
+      if (!f || typeof f.path !== 'string') continue;
+      const norm = String(f.path).replace(/\\/g, '/');
+      if (isExcludedPath(norm)) continue;
+      const name = fileNameOf(f);
+      if (name.startsWith('.')) continue;
+
+      if (Number(f?.stat?.size) === 0) {
+        emptyOrRootStray.push({ path: norm, reason: '空文件 (0B)' });
+      } else if (!norm.includes('/') && !ENTRY_FILES.has(norm)) {
+        emptyOrRootStray.push({ path: norm, reason: '根目录游离文件' });
+      }
+
+      const fm = getFrontmatter(f);
+      if (safeStr(fm.review_status) === 'draft') continue;
+      activeFiles.push(f);
+
+      allRelSet.add(norm);
+      if (isMarkdownFile(f)) {
+        allRelSet.add(norm.replace(/\.md$/i, ''));
+        allBasenameSet.add(baseNameOf(f));
+      }
+      allBasenameSet.add(name);
+    }
+
+    for (const f of activeFiles) {
+      if (!isMarkdownFile(f)) continue;
+      const norm = String(f.path).replace(/\\/g, '/');
+      if (ENTRY_FILES.has(norm) || typeof f.content !== 'string') continue;
+
+      const stripped = f.content.replace(/```[\s\S]*?```/g, '');
+      const linkScan = stripped.replace(/`[^`\n]*`/g, '');
+      const seenLinks = new Set();
+      for (const m of linkScan.matchAll(/\[\[([^\]]+)\]\]/g)) {
+        const target = m[1].split(/\\?\|/)[0].split('#')[0].trim();
+        if (!target || target.includes('...') || target === '文件名.ext' || target === '附件名.ext') continue;
+        if (seenLinks.has(target)) continue;
+        if (!allRelSet.has(target) && !allBasenameSet.has(target)) {
+          seenLinks.add(target);
+          brokenLinks.push({ path: norm, link: target });
+        }
+      }
+
+      let count = 0;
+      const samples = [];
+      for (const line of stripped.split(/\r?\n/)) {
+        const hits = line.match(PENDING_RE);
+        if (hits) {
+          count += hits.length;
+          if (samples.length < 2) samples.push(line.trim().slice(0, 90));
+        }
+      }
+      if (count > 0) {
+        pendingMarkers.push({ path: norm, count, samples });
+      }
+    }
+
+    const deptBundles = collectDepartmentBundles(activeFiles);
+    const allProjects = deptBundles.flatMap(b => b.projects);
+    const assetByName = new Map();
+    for (const p of allProjects) {
+      if (p.projectKind === 'asset') {
+        assetByName.set(p.project, p);
+        assetByName.set(baseNameOf(p.file), p);
+      }
+    }
+
+    for (const p of allProjects) {
+      if (p.unlinkedAttachments.length > 0) {
+        unlinkedAttachments.push({
+          department: p.department,
+          project: p.project,
+          overviewPath: p.overviewPath,
+          attachments: p.unlinkedAttachments.map(a => a.name)
+        });
+      }
+      for (const rawMod of p.usedModules) {
+        const cleanMod = String(rawMod).replace(/^\[\[|\]\]$/g, '').split(/\\?\|/)[0].split('#')[0].trim();
+        if (!cleanMod) continue;
+        const asset = assetByName.get(cleanMod);
+        if (!asset) {
+          moduleSyncIssues.push({
+            kind: 'missing_asset',
+            projectPath: p.overviewPath,
+            project: p.project,
+            moduleName: cleanMod
+          });
+          continue;
+        }
+        const hasExecutedLog = p.projectKind === 'initiative'
+          && p.status !== '筹备中'
+          && p.subNotes.some(n => n.type === 'log' || n.type === 'case');
+        const assetContent = typeof asset.file?.content === 'string' ? asset.file.content : '';
+        if (hasExecutedLog && assetContent) {
+          const matched = assetContent.includes(p.project) || p.subNotes.some(n => assetContent.includes(n.basename));
+          if (!matched) {
+            moduleSyncIssues.push({
+              kind: 'missing_back_record',
+              projectPath: p.overviewPath,
+              project: p.project,
+              assetPath: asset.overviewPath,
+              assetName: asset.project
+            });
+          }
+        }
+      }
+    }
+
+    pendingMarkers.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path, 'zh-CN'));
+    const pendingMarkerTotal = pendingMarkers.reduce((acc, item) => acc + item.count, 0);
+
+    return {
+      summary: {
+        emptyOrRootStray: emptyOrRootStray.length,
+        brokenLinks: brokenLinks.length,
+        unlinkedAttachments: unlinkedAttachments.reduce((acc, u) => acc + u.attachments.length, 0),
+        pendingMarkerFiles: pendingMarkers.length,
+        pendingMarkerTotal,
+        moduleSyncIssues: moduleSyncIssues.length
+      },
+      emptyOrRootStray,
+      brokenLinks,
+      unlinkedAttachments,
+      pendingMarkers,
+      moduleSyncIssues
+    };
   }
 
   async function openVaultFile(ctx, file) {
@@ -767,6 +943,7 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     collectDepartmentProjects,
     collectDepartmentRecentNotes,
     buildConventionsMarkdown,
+    buildLocalRulesMarkdown,
     buildAgentsMd,
     buildClaudeMd,
     buildGeminiMd,
@@ -776,6 +953,7 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     buildKnowledgeNoteMarkdown,
     appendBacklinkToOverview,
     appendAttachmentsToOverview,
+    auditWikiHealth,
     ensureVaultFolder,
     writeVaultFile,
     findOverviewFile,

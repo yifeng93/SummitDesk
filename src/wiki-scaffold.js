@@ -63,6 +63,7 @@ function createWikiScaffoldService(plugin) {
       }
     }
     await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
+    await ensureFile('_wiki/LOCAL_RULES.md', core.buildLocalRulesMarkdown(), created, skipped);
     await ensureFile('_wiki/log.md', core.buildInitialLogMarkdown(), created, skipped);
     await ensureFile('AGENTS.md', core.buildAgentsMd(), created, skipped);
     await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
@@ -88,6 +89,10 @@ function createWikiScaffoldService(plugin) {
     for (const [p, text] of targets) {
       await writeOrOverwriteFile(p, text);
       updated.push(p);
+    }
+    if (!(await plugin.app.vault.adapter.exists('_wiki/LOCAL_RULES.md'))) {
+      await writeOrOverwriteFile('_wiki/LOCAL_RULES.md', core.buildLocalRulesMarkdown());
+      updated.push('_wiki/LOCAL_RULES.md');
     }
     if (!(await plugin.app.vault.adapter.exists('_wiki/log.md'))) {
       await writeOrOverwriteFile('_wiki/log.md', core.buildInitialLogMarkdown());
@@ -168,8 +173,9 @@ function createWikiScaffoldService(plugin) {
       throw new Error('请填写有效的部门目录和项目名称。');
     }
     const projectDir = re.normalizePath(`${deptClean}/${projClean}`);
-    const overviewPath = re.normalizePath(`${projectDir}/_项目总览.md`);
-    if (await plugin.app.vault.adapter.exists(overviewPath)) {
+    const overviewPath = re.normalizePath(`${projectDir}/${projClean}.md`);
+    const legacyPath = re.normalizePath(`${projectDir}/_项目总览.md`);
+    if (await plugin.app.vault.adapter.exists(overviewPath) || await plugin.app.vault.adapter.exists(legacyPath)) {
       throw new Error(`项目总览页已存在：${overviewPath}`);
     }
     await ensureFolder(projectDir);
@@ -385,7 +391,7 @@ function createWikiScaffoldService(plugin) {
         setTimeout(() => t.inputEl?.focus?.(), 0);
       });
       new re.Setting(this.contentEl).setName('一句话摘要').addText(t => t.onChange(v => { state.summary = v; }));
-      new re.Setting(this.contentEl).setName('自动在 _项目总览.md 追加双链').addToggle(tg => tg.setValue(true).onChange(v => { state.linkToOverview = v; }));
+      new re.Setting(this.contentEl).setName('自动在项目总览页追加双链').addToggle(tg => tg.setValue(true).onChange(v => { state.linkToOverview = v; }));
       new re.Setting(this.contentEl).addButton(btn => btn.setButtonText('创建知识页').setCta().onClick(async () => {
         try {
           btn.setDisabled(true);
@@ -401,13 +407,147 @@ function createWikiScaffoldService(plugin) {
     onClose() { this.contentEl.empty(); }
   }
 
+  async function readFileContent(file) {
+    try {
+      if (typeof plugin.app.vault.cachedRead === 'function') return await plugin.app.vault.cachedRead(file);
+      if (typeof plugin.app.vault.read === 'function') return await plugin.app.vault.read(file);
+      if (typeof plugin.app.vault.adapter?.read === 'function') return await plugin.app.vault.adapter.read(file.path);
+    } catch {}
+    return undefined;
+  }
+
+  async function runWikiHealthAudit() {
+    const rawFiles = plugin.app.vault.getFiles?.() || plugin.app.vault.getMarkdownFiles?.() || [];
+    const enriched = await Promise.all(rawFiles.map(async (f) => {
+      const cache = plugin.app.metadataCache?.getFileCache?.(f) || f?.cache;
+      const isMd = f?.extension === 'md' || String(f?.path || '').toLowerCase().endsWith('.md');
+      const content = (isMd && !core.isExcludedPath(f.path)) ? await readFileContent(f) : undefined;
+      return {
+        ...f,
+        fileRef: f,
+        frontmatter: cache?.frontmatter || f?.frontmatter,
+        links: cache?.links || f?.links || [],
+        content
+      };
+    }));
+    return core.auditWikiHealth(enriched);
+  }
+
+  function formatHealthReportMarkdown(report) {
+    const s = report.summary;
+    const lines = [
+      '# 知识库健康体检摘要',
+      `- 空文件/游离文件：${s.emptyOrRootStray} | 断链：${s.brokenLinks} | 未挂链附件：${s.unlinkedAttachments} | 待核验：${s.pendingMarkerTotal} 处（${s.pendingMarkerFiles} 篇） | 模块沉淀异常：${s.moduleSyncIssues}`,
+      ''
+    ];
+    const addSec = (title, items, fmt) => {
+      if (!items.length) return;
+      lines.push(`## ${title}`);
+      for (const it of items) lines.push(`- ${fmt(it)}`);
+      lines.push('');
+    };
+    addSec('空文件与根目录游离文件', report.emptyOrRootStray, x => `\`${x.path}\`（${x.reason}）`);
+    addSec('断链', report.brokenLinks, x => `\`${x.path}\` → \`[[${x.link}]]\``);
+    addSec('未挂链附件', report.unlinkedAttachments, x => `\`${x.overviewPath}\`：${x.attachments.join('、')}`);
+    addSec('模块双向沉淀异常', report.moduleSyncIssues, x =>
+      x.kind === 'missing_asset'
+        ? `\`${x.projectPath}\` 引用了不存在的模块 \`${x.moduleName}\``
+        : `\`${x.project}\` 尚未写入模块 \`${x.assetName}\`（\`${x.assetPath}\`）历次应用记录表`
+    );
+    addSec('待核验 / 待补录汇总', report.pendingMarkers, x => `\`${x.path}\`（${x.count} 处）${x.samples[0] ? `：${x.samples[0]}` : ''}`);
+    return lines.join('\n');
+  }
+
+  class WikiHealthModal extends re.Modal {
+    async onOpen() {
+      this.modalEl?.classList?.add('sd-modal');
+      this.titleEl.setText('知识库健康体检');
+      this.contentEl.createDiv({ cls: 'sd-empty-inline', text: '正在扫描知识库…' });
+      try {
+        const report = await runWikiHealthAudit();
+        this.contentEl.empty();
+        const s = report.summary;
+        const bar = this.contentEl.createDiv({ cls: 'sd-health-summary' });
+        for (const [label, val, warn] of [
+          ['空/游离', s.emptyOrRootStray, s.emptyOrRootStray > 0],
+          ['断链', s.brokenLinks, s.brokenLinks > 0],
+          ['未挂链附件', s.unlinkedAttachments, s.unlinkedAttachments > 0],
+          ['模块异常', s.moduleSyncIssues, s.moduleSyncIssues > 0],
+          ['待核验', s.pendingMarkerTotal, false]
+        ]) {
+          const chip = bar.createDiv({ cls: `sd-health-chip${warn ? ' is-warn' : ''}` });
+          chip.createSpan({ cls: 'sd-health-chip-label', text: label });
+          chip.createSpan({ cls: 'sd-health-chip-val', text: String(val) });
+        }
+
+        const copyBtn = bar.createEl('button', {
+          cls: 'sd-btn-ghost',
+          text: '复制体检摘要',
+          attr: { type: 'button' }
+        });
+        copyBtn.addEventListener('click', async () => {
+          const md = formatHealthReportMarkdown(report);
+          try {
+            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) await navigator.clipboard.writeText(md);
+            else require('electron')?.clipboard?.writeText?.(md);
+            new re.Notice('已复制知识库体检摘要。');
+          } catch {
+            new re.Notice('复制失败，请检查剪贴板权限。');
+          }
+        });
+
+        const openPath = (targetPath) => {
+          const f = plugin.app.vault.getAbstractFileByPath?.(targetPath);
+          if (f) {
+            this.close();
+            core.openVaultFile({ app: plugin.app }, f);
+          }
+        };
+
+        const renderSection = (title, items, formatMeta, getPath) => {
+          const sec = this.contentEl.createDiv({ cls: 'sd-health-section' });
+          const head = sec.createDiv({ cls: 'sd-health-sec-head' });
+          head.createSpan({ text: title });
+          head.createSpan({ cls: 'sd-badge-count', text: String(items.length) });
+          if (!items.length) {
+            sec.createDiv({ cls: 'sd-health-ok', text: '全部正常' });
+            return;
+          }
+          const list = sec.createDiv({ cls: 'sd-health-list' });
+          for (const item of items) {
+            const targetPath = getPath(item);
+            const row = list.createDiv({ cls: 'sd-health-row', attr: { role: 'button', tabindex: '0', title: targetPath } });
+            row.createSpan({ cls: 'sd-health-row-path', text: targetPath });
+            row.createSpan({ cls: 'sd-health-row-meta', text: formatMeta(item) });
+            core.bindClickableRow(row, () => openPath(targetPath));
+          }
+        };
+
+        renderSection('空文件与根目录游离文件', report.emptyOrRootStray, x => x.reason, x => x.path);
+        renderSection('断链 [[wikilink]]', report.brokenLinks, x => `→ [[${x.link}]]`, x => x.path);
+        renderSection('未挂链附件', report.unlinkedAttachments, x => x.attachments.join('、'), x => x.overviewPath);
+        renderSection('模块双向沉淀异常', report.moduleSyncIssues, x =>
+          x.kind === 'missing_asset' ? `引用了不存在的模块「${x.moduleName}」` : `未写入「${x.assetName}」应用记录表`,
+          x => x.kind === 'missing_back_record' ? x.assetPath : x.projectPath
+        );
+        renderSection(`待核验 / 待补录汇总（共 ${s.pendingMarkerTotal} 处）`, report.pendingMarkers, x => `${x.count} 处${x.samples[0] ? ` · ${x.samples[0]}` : ''}`, x => x.path);
+      } catch (error) {
+        this.contentEl.empty();
+        this.contentEl.createDiv({ cls: 'sd-error-inline', text: `体检失败：${error.message}` });
+      }
+    }
+    onClose() { this.contentEl.empty(); }
+  }
+
   return {
     initWikiContract,
     upgradeWikiContract,
     rebuildWikiIndex,
+    runWikiHealthAudit,
     createDepartmentWithDashboard,
     createProject,
     createKnowledgeNote,
+    openHealthModal: () => new WikiHealthModal(plugin.app).open(),
     openDepartmentModal: () => new DepartmentModal(plugin.app).open(),
     openProjectModal: (defaultDept = '') => new ProjectModal(plugin.app, defaultDept).open(),
     openKnowledgeNoteModal: (defaultDept = '', defaultProjectFolder = '') =>
@@ -434,7 +574,7 @@ function createWikiScaffoldService(plugin) {
         name: '同步/升级知识库契约（AGENTS / CONVENTIONS / index）',
         callback: async () => {
           const res = await scaffold.upgradeWikiContract();
-          new re.Notice(`知识库契约已同步升级（${res.updated.length} 项），并保留原有审批日志。`, 6000);
+          new re.Notice(`知识库契约已同步升级（${res.updated.length} 项），并保留 LOCAL_RULES 与审批日志。`, 6000);
         }
       });
       this.addCommand({
@@ -444,6 +584,11 @@ function createWikiScaffoldService(plugin) {
           await scaffold.rebuildWikiIndex();
           new re.Notice('已重建 _wiki/index.md 全局总目录。', 4000);
         }
+      });
+      this.addCommand({
+        id: 'audit-wiki-health',
+        name: '知识库一键体检（断链 / 附件 / 待核验 / 模块回填）',
+        callback: () => scaffold.openHealthModal()
       });
       this.addCommand({
         id: 'new-department',

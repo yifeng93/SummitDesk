@@ -116,7 +116,7 @@ function makeHarness(initialFiles = {}) {
   };
 }
 
-test('initWikiContract creates AGENTS.md, GEMINI.md, CLAUDE.md, CONVENTIONS.md, log.md, and index.md without overwriting existing ones', async () => {
+test('initWikiContract creates AGENTS.md, GEMINI.md, CLAUDE.md, CONVENTIONS.md, LOCAL_RULES.md, log.md, and index.md without overwriting existing ones', async () => {
   const h = makeHarness({ 'CLAUDE.md': '# User custom CLAUDE.md' });
   const res = await h.service.initWikiContract();
 
@@ -124,6 +124,7 @@ test('initWikiContract creates AGENTS.md, GEMINI.md, CLAUDE.md, CONVENTIONS.md, 
   assert.ok(res.created.includes('AGENTS.md'));
   assert.ok(res.created.includes('GEMINI.md'));
   assert.ok(res.created.includes('_wiki/CONVENTIONS.md'));
+  assert.ok(res.created.includes('_wiki/LOCAL_RULES.md'));
   assert.ok(res.created.includes('_wiki/log.md'));
   assert.ok(res.created.includes('_wiki/index.md'));
   assert.ok(res.created.includes('_待审批'));
@@ -132,13 +133,15 @@ test('initWikiContract creates AGENTS.md, GEMINI.md, CLAUDE.md, CONVENTIONS.md, 
   assert.ok(res.created.includes('_收件箱'));
   assert.equal(h.files.get('CLAUDE.md').content, '# User custom CLAUDE.md');
   assert.match(h.files.get('AGENTS.md').content, /_wiki\/index\.md/);
+  assert.match(h.files.get('AGENTS.md').content, /_wiki\/LOCAL_RULES\.md/);
   assert.match(h.files.get('_wiki/CONVENTIONS.md').content, /project_kind/);
   assert.match(h.files.get('_wiki/index.md').content, /跨部门可复用模块速查表/);
 });
 
-test('upgradeWikiContract updates entrypoints & conventions, rebuilds index.md, and preserves _wiki/log.md history', async () => {
+test('upgradeWikiContract updates entrypoints & conventions, rebuilds index.md, and preserves _wiki/LOCAL_RULES.md and _wiki/log.md', async () => {
   const h = makeHarness({
     '_wiki/CONVENTIONS.md': '# old conventions',
+    '_wiki/LOCAL_RULES.md': '# 专属脱敏名单\n- 保留我',
     '_wiki/log.md': '# 知识库入库与审批日志\n\n## [2026-12-01] 历史记录\n',
     'CLAUDE.md': '# old claude'
   });
@@ -147,6 +150,8 @@ test('upgradeWikiContract updates entrypoints & conventions, rebuilds index.md, 
   assert.ok(res.updated.includes('CLAUDE.md'));
   assert.ok(res.updated.includes('GEMINI.md'));
   assert.ok(res.updated.includes('_wiki/CONVENTIONS.md'));
+  assert.equal(res.updated.includes('_wiki/LOCAL_RULES.md'), false);
+  assert.match(h.files.get('_wiki/LOCAL_RULES.md').content, /保留我/);
   assert.match(h.files.get('_wiki/log.md').content, /2026-12-01/);
   assert.match(h.files.get('_wiki/index.md').content, /知识库全局总目录/);
 });
@@ -170,7 +175,7 @@ test('createDepartmentWithDashboard creates folder, adds dashboard with bound ca
   await assert.rejects(() => h.service.createDepartmentWithDashboard('..'), /无效|非法|部门/);
 });
 
-test('createProject sanitizes chars, writes project_kind, creates _项目总览.md, updates _wiki/index.md, and refuses duplicate overwrite', async () => {
+test('createProject sanitizes chars, writes project_kind, creates folder-note <project>.md, updates _wiki/index.md, and refuses duplicate overwrite', async () => {
   const h = makeHarness();
   const file = await h.service.createProject({
     department: '社群部门',
@@ -181,12 +186,12 @@ test('createProject sanitizes chars, writes project_kind, creates _项目总览.
     progress: '启动',
     nextStep: '写方案'
   });
-  assert.equal(file.path, '社群部门/会员-成长-一期/_项目总览.md');
+  assert.equal(file.path, '社群部门/会员-成长-一期/会员-成长-一期.md');
   assert.match(file.content, /type:\s*project_overview/);
   assert.match(file.content, /project_kind:\s*asset/);
   assert.match(file.content, /## 历次活动应用记录表/);
   assert.ok(h.files.has('_wiki/index.md'));
-  assert.deepEqual(h.openedFiles, ['社群部门/会员-成长-一期/_项目总览.md']);
+  assert.deepEqual(h.openedFiles, ['社群部门/会员-成长-一期/会员-成长-一期.md']);
 
   await assert.rejects(
     () => h.service.createProject({ department: '社群部门', project: '会员/成长:一期' }),
@@ -222,8 +227,8 @@ test('createKnowledgeNote creates note and idempotently links to renamed or defa
   assert.equal(core.appendBacklinkToOverview(once, '积分规则'), once);
 });
 
-test('bs.prototype.onload attaches wikiScaffold and registers 6 commands including rebuild-wiki-index & upgrade-wiki-contract', async () => {
-  const h = makeHarness();
+test('bs.prototype.onload attaches wikiScaffold and registers 7 commands including audit-wiki-health, rebuild-wiki-index & upgrade-wiki-contract', async () => {
+  const h = makeHarness({ '游离.md': 'test' });
   const loaded = new h.sandbox.bs();
   loaded.app = h.plugin.app;
   loaded.settings = h.plugin.settings;
@@ -235,8 +240,10 @@ test('bs.prototype.onload attaches wikiScaffold and registers 6 commands includi
   assert.ok(loaded.wikiScaffold);
   assert.deepEqual(
     h.commands.map(c => c.id).sort(),
-    ['init-wiki-contract', 'new-department', 'new-knowledge-note', 'new-project', 'rebuild-wiki-index', 'upgrade-wiki-contract']
+    ['audit-wiki-health', 'init-wiki-contract', 'new-department', 'new-knowledge-note', 'new-project', 'rebuild-wiki-index', 'upgrade-wiki-contract']
   );
+  const report = await loaded.wikiScaffold.runWikiHealthAudit();
+  assert.equal(report.summary.emptyOrRootStray, 1);
 });
 
 test('KnowledgeNoteModal reads metadataCache for TFiles without .cache, syncs project on folder edit, and rejects reserved paths', async () => {

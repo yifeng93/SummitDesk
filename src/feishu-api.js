@@ -22,6 +22,7 @@ function createFeishuApiClient({
   authClient,
   store,
   requestUrl,
+  readTimeoutMs = 15_000,
   writeTimeoutMs = 15_000
 } = {}) {
   if (!authClient) throw new Error('createFeishuApiClient requires authClient');
@@ -52,7 +53,24 @@ function createFeishuApiClient({
     return { status: Number(res?.status || 0), data: data || {} };
   }
 
-  async function requestRead(method, pathAndQuery, body) {
+  async function raceWithTimeout(promise, ms, message) {
+    let timer = null;
+    try {
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(message);
+          err.code = 'ETIMEDOUT';
+          reject(err);
+        }, ms);
+        if (typeof timer.unref === 'function') timer.unref();
+      });
+      return await Promise.race([promise, timeoutPromise]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function requestRead(method, pathAndQuery, body, retried = false) {
     const token = await authClient.getValidAccessToken();
     const apiBase = getApiBase();
     const reqFn = resolveRequestUrl();
@@ -66,15 +84,29 @@ function createFeishuApiClient({
       throw: false
     };
     if (body !== undefined) req.body = JSON.stringify(body);
-    const res = await reqFn(req);
+    let res;
+    try {
+      res = await raceWithTimeout(reqFn(req), readTimeoutMs, 'FEISHU_READ_TIMEOUT');
+    } catch (error) {
+      if (error?.code === 'ETIMEDOUT' || error?.message === 'FEISHU_READ_TIMEOUT') {
+        throw new FeishuApiError('飞书读取超时，请点击刷新重试。', { code: 'FEISHU_API_ERROR', status: 0 });
+      }
+      throw new FeishuApiError(error?.message || '飞书读取请求异常', { code: 'FEISHU_API_ERROR' });
+    }
     const { status, data } = parseJsonResponse(res);
     if (status === 401) {
-      const err = new FeishuApiError(data.msg || '飞书登录已过期，请重新授权。', {
+      const canAutoRefresh = !retried
+        && typeof authClient.forceRefreshAccessToken === 'function'
+        && Boolean(store?.load?.()?.refreshToken);
+      if (canAutoRefresh) {
+        await authClient.forceRefreshAccessToken();
+        return requestRead(method, pathAndQuery, body, true);
+      }
+      throw new FeishuApiError(data.msg || '飞书登录已过期，请重新授权。', {
         code: 'FEISHU_REAUTH_REQUIRED',
         feishuCode: data.code ?? null,
         status
       });
-      throw err;
     }
     if (status >= 400 || (data.code !== undefined && data.code !== 0)) {
       throw new FeishuApiError(data.msg || data.error_description || `飞书接口请求失败 (HTTP ${status})`, {
@@ -101,18 +133,9 @@ function createFeishuApiClient({
       throw: false
     };
 
-    let timer = null;
     let res;
     try {
-      const timeoutPromise = new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          const err = new Error('FEISHU_WRITE_TIMEOUT');
-          err.code = 'ETIMEDOUT';
-          reject(err);
-        }, writeTimeoutMs);
-        if (typeof timer.unref === 'function') timer.unref();
-      });
-      res = await Promise.race([reqFn(req), timeoutPromise]);
+      res = await raceWithTimeout(reqFn(req), writeTimeoutMs, 'FEISHU_WRITE_TIMEOUT');
     } catch (error) {
       if (
         error?.name === 'AbortError' ||
@@ -125,8 +148,6 @@ function createFeishuApiClient({
         throw new FeishuUncertainWriteError(undefined, { clientToken, cause: error });
       }
       throw new FeishuApiError(error?.message || '飞书写入请求异常', { code: 'FEISHU_API_ERROR' });
-    } finally {
-      if (timer) clearTimeout(timer);
     }
 
     const { status, data } = parseJsonResponse(res);

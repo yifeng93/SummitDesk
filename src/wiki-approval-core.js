@@ -120,9 +120,10 @@ function createWikiApprovalCore() {
     if (a.length === 1 && a[0] === '' && b.length > 0) {
       return b.map((line, i) => ({ kind: 'insert', leftNum: null, rightNum: i + 1, leftText: '', rightText: line }));
     }
-    // LCS DP for clean line diff (cap at 1200 lines per side to stay fast)
-    const n = Math.min(a.length, 1200);
-    const m = Math.min(b.length, 1200);
+    // LCS DP for clean line diff (cap at 2000 lines per side to stay fast)
+    const maxLines = 2000;
+    const n = Math.min(a.length, maxLines);
+    const m = Math.min(b.length, maxLines);
     const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
     for (let i = n - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {
@@ -146,6 +147,13 @@ function createWikiApprovalCore() {
     }
     while (i < n) { rows.push({ kind: 'delete', leftNum: i + 1, rightNum: null, leftText: a[i], rightText: '' }); i++; }
     while (j < m) { rows.push({ kind: 'insert', leftNum: null, rightNum: j + 1, leftText: '', rightText: b[j] }); j++; }
+    if (a.length > maxLines || b.length > maxLines) {
+      rows.push({
+        kind: 'truncated',
+        omittedLeft: Math.max(0, a.length - maxLines),
+        omittedRight: Math.max(0, b.length - maxLines)
+      });
+    }
     return rows;
   }
 
@@ -202,14 +210,16 @@ function createWikiApprovalCore() {
   function foldDiffRows(rows, contextLines = 3) {
     const list = Array.isArray(rows) ? rows : [];
     const ctx = Math.max(0, Number(contextLines) || 0);
-    if (!list.length || !list.some(r => r?.kind === 'insert' || r?.kind === 'delete')) {
+    if (!list.length || !list.some(r => r?.kind === 'insert' || r?.kind === 'delete' || r?.kind === 'truncated')) {
       return list;
     }
     if (list.length <= ctx * 2 + 2) return list;
 
     const visible = new Array(list.length).fill(false);
     for (let i = 0; i < list.length; i++) {
-      if (list[i]?.kind !== 'equal') {
+      if (list[i]?.kind === 'truncated') {
+        visible[i] = true;
+      } else if (list[i]?.kind !== 'equal') {
         const from = Math.max(0, i - ctx);
         const to = Math.min(list.length - 1, i + ctx);
         for (let k = from; k <= to; k++) visible[k] = true;
@@ -249,6 +259,9 @@ function createWikiApprovalCore() {
       if (!r) { i++; continue; }
       if (r.kind === 'fold') {
         paired.push({ kind: 'fold', count: r.count, rows: r.rows });
+        i++;
+      } else if (r.kind === 'truncated') {
+        paired.push({ kind: 'truncated', omittedLeft: r.omittedLeft, omittedRight: r.omittedRight });
         i++;
       } else if (r.kind === 'equal') {
         paired.push({

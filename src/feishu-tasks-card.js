@@ -11,17 +11,14 @@
   function pad2(n) { return String(n).padStart(2, '0'); }
 
   function openExternalLink(url) {
+    if (typeof openSummitExternalLink === 'function') return openSummitExternalLink(url);
     if (!url) return;
-    if (typeof globalThis.openExternalUrl === 'function') {
-      globalThis.openExternalUrl(url);
-      return;
-    }
-    if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener');
-    }
+    if (typeof globalThis.openExternalUrl === 'function') globalThis.openExternalUrl(url);
+    else if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank', 'noopener');
   }
 
   function openFeishuSettings(ctx) {
+    if (typeof openSummitFeishuSettings === 'function') return openSummitFeishuSettings(ctx);
     const app = ctx?.app;
     if (!app) return;
     try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
@@ -530,7 +527,8 @@
         }
       });
 
-      await loadData(true);
+      const isStale = !st.loadedOnce || (Date.now() - st.lastSyncAt) >= 60_000;
+      await loadData(isStale);
     },
     renderEditor(containerEl, editorModal) {
       const card = editorModal.card;

@@ -187,3 +187,43 @@ test('explicit 4xx or Feishu non-zero code throws FeishuApiError (not UNCERTAIN_
     (err) => err instanceof FeishuApiError && !(err instanceof FeishuUncertainWriteError) && err.feishuCode === 1470400
   );
 });
+
+test('requestRead enforces timeout (FeishuApiError, not UNCERTAIN_WRITE) and auto-refreshes once on 401', async () => {
+  // 1. Read timeout
+  {
+    const { api } = makeDeps(
+      () => new Promise((resolve) => setTimeout(() => resolve({ status: 200, json: { code: 0, data: { items: [] } } }), 150)),
+      { readTimeoutMs: 25 }
+    );
+    await assert.rejects(
+      () => api.listTasklists(),
+      (err) => err instanceof FeishuApiError && !(err instanceof FeishuUncertainWriteError) && /超时/.test(err.message)
+    );
+  }
+
+  // 2. 401 triggers single forceRefreshAccessToken and replays once
+  {
+    let token = 'expired-token';
+    let refreshCalls = 0;
+    const seenAuthHeaders = [];
+    const api = createFeishuApiClient({
+      authClient: {
+        getEndpoints: () => ({ apiBase: 'https://open.feishu.cn' }),
+        getValidAccessToken: async () => token,
+        forceRefreshAccessToken: async () => { refreshCalls++; token = 'fresh-token'; return token; }
+      },
+      store: { load: () => ({ domain: 'feishu', refreshToken: 'rt-1' }) },
+      requestUrl: async (req) => {
+        seenAuthHeaders.push(req.headers.Authorization);
+        if (req.headers.Authorization === 'Bearer expired-token') {
+          return { status: 401, json: { msg: 'token expired' } };
+        }
+        return { status: 200, json: { code: 0, data: { items: [{ guid: 'tl1' }], has_more: false } } };
+      }
+    });
+    const lists = await api.listTasklists();
+    assert.equal(refreshCalls, 1);
+    assert.deepEqual(lists.map(l => l.guid), ['tl1']);
+    assert.deepEqual(seenAuthHeaders, ['Bearer expired-token', 'Bearer fresh-token']);
+  }
+});

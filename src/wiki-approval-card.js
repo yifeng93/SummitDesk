@@ -162,7 +162,7 @@
       copyPromptBtn.addEventListener('click', async () => {
         const prompt = approvalCore.buildProcessInboxPrompt();
         await copyText(prompt);
-        showNotice('已复制口令，直接粘贴到 Claudian 发送即可生成提案。');
+        showNotice('已复制口令，直接粘贴到 AI 助手 / Claudian 发送即可生成提案。');
       });
 
       const rebuildBtn = topActions.createEl('button', {
@@ -180,6 +180,19 @@
           }
         } catch (error) {
           showNotice(`重建总目录失败：${error.message}`, 7000);
+        }
+      });
+
+      const healthBtn = topActions.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: '知识库体检',
+        attr: { type: 'button', title: '零 Token 扫描断链、游离空文件、未挂链附件与待核验清单' }
+      });
+      healthBtn.addEventListener('click', () => {
+        if (ctx?.plugin?.wikiScaffold?.openHealthModal) {
+          ctx.plugin.wikiScaffold.openHealthModal();
+        } else {
+          showNotice('知识库体检服务尚未就绪。');
         }
       });
 
@@ -212,7 +225,7 @@
       qSecHead.createSpan({ text: '待审批提案' });
       qSecHead.createSpan({ cls: 'sd-badge-count', text: String(proposals.length) });
       if (!proposals.length) {
-        leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 Claudian「处理新信息」。' });
+        leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 AI 助手 / Claudian「处理新信息」。' });
       } else {
         if (!st.selectedPath || !proposals.some(p => p.filePath === st.selectedPath)) {
           st.selectedPath = proposals[0].filePath;
@@ -221,6 +234,7 @@
         const selectProposalAt = async (idx, restoreFocus = false) => {
           const target = proposals[idx];
           if (!target) return;
+          delete root.dataset.sdDirty;
           st.selectedPath = target.filePath;
           st.forceOverwrite = false;
           containerEl.empty();
@@ -305,6 +319,7 @@
         text: `来源：${selected.source_file || '未指定'} · 修订 v${selected.revision} · 状态：${selected.status === 'needs_rewrite' ? '待重编' : '待审批'}`
       });
 
+      const markDirty = () => { root.dataset.sdDirty = 'true'; };
       const resolvedActions = [];
       for (const act of selected.actions) {
         let diskContent = null;
@@ -315,8 +330,11 @@
         } catch {}
 
         let finalContent = act.proposed_content;
+        let patchWarnings = [];
         if (finalContent == null && act.operation === 'UPDATE' && Array.isArray(act.edits) && diskContent !== null) {
-          finalContent = approvalCore.applyPatchEdits(diskContent, act.edits).content;
+          const patched = approvalCore.applyPatchEdits(diskContent, act.edits);
+          finalContent = patched.content;
+          patchWarnings = Array.isArray(patched.warnings) ? patched.warnings : [];
         }
         if (finalContent == null) finalContent = '';
         act.proposed_content = finalContent;
@@ -346,7 +364,10 @@
           type: 'text',
           value: act.target_path
         });
-        pathInput.addEventListener('input', () => { act.target_path = pathInput.value.trim(); });
+        pathInput.addEventListener('input', () => {
+          act.target_path = pathInput.value.trim();
+          markDirty();
+        });
 
         const statsEl = actHead.createSpan({ cls: 'sd-diff-stats' });
         statsEl.createSpan({ cls: 'sd-diff-stat-add', text: `+${diffStats.added}` });
@@ -393,6 +414,9 @@
         });
 
         if (act.ai_summary) actCard.createDiv({ cls: 'sd-approval-act-summary', text: act.ai_summary });
+        if (patchWarnings.length) {
+          actCard.createDiv({ cls: 'sd-approval-conflict-banner', text: `⚠ 补丁回退警告：${patchWarnings.join('；')}` });
+        }
         if (act.conflict_warning) {
           actCard.createDiv({ cls: 'sd-approval-conflict-banner', text: `⚠ 冲突预警：${act.conflict_warning}` });
         }
@@ -412,6 +436,14 @@
           rowEl.createSpan({
             cls: 'sd-diff-text',
             text: r.kind === 'delete' ? r.leftText : r.rightText
+          });
+        };
+
+        const renderTruncatedRow = (table, r) => {
+          const extra = Math.max(Number(r.omittedLeft || 0), Number(r.omittedRight || 0));
+          table.createDiv({
+            cls: 'sd-diff-truncated',
+            text: `⚠ 文件超过 2000 行，已省略尾部约 ${extra} 行差异；请切至「编辑」模式核对全文。`
           });
         };
 
@@ -436,7 +468,10 @@
           if (mode === 'edit') {
             const ta = contentArea.createEl('textarea', { cls: 'sd-input sd-approval-textarea', value: act.proposed_content });
             ta.value = act.proposed_content;
-            ta.addEventListener('input', () => { act.proposed_content = ta.value; });
+            ta.addEventListener('input', () => {
+              act.proposed_content = ta.value;
+              markDirty();
+            });
             return;
           }
           const isSplit = mode === 'split';
@@ -449,7 +484,9 @@
           const iterRows = isSplit ? approvalCore.pairDiffRows(displayRows) : displayRows;
 
           iterRows.forEach((r, hunkIdx) => {
-            if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
+            if (r.kind === 'truncated') {
+              renderTruncatedRow(table, r);
+            } else if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
               const foldBtn = table.createEl('button', {
                 cls: 'sd-diff-fold-row',
                 text: `··· 展开省略的 ${r.count} 行 ···`,
@@ -503,6 +540,9 @@
         cls: 'sd-input sd-approval-feedback',
         placeholder: '填写打回批注意见（Cmd/Ctrl + Enter 提交，例如：请拆成两篇、补充供应商风险）…'
       });
+      feedbackInput.addEventListener('input', () => {
+        if (feedbackInput.value.trim()) markDirty();
+      });
       const rewriteActions = rewriteDrawer.createDiv({ cls: 'sd-approval-rewrite-actions' });
       const cancelRewriteBtn = rewriteActions.createEl('button', {
         cls: 'sd-btn-ghost',
@@ -546,7 +586,21 @@
         attr: { type: 'button' }
       });
 
+      let isSubmitting = false;
+      const setDecisionBusy = (busy) => {
+        isSubmitting = busy;
+        approveBtn.disabled = busy;
+        rewriteBtn.disabled = busy;
+        submitRewriteBtn.disabled = busy;
+        rejectBtn.disabled = busy;
+      };
+
       approveBtn.addEventListener('click', async () => {
+        if (isSubmitting) return;
+        setDecisionBusy(true);
+        const applied = [];
+        const skipped = [];
+        let currentTarget = '';
         try {
           const enabledItems = resolvedActions.filter(x => x.act.enabled);
           for (const item of enabledItems) {
@@ -562,10 +616,9 @@
             }
           }
 
-          const applied = [];
-          const skipped = [];
           for (const { act } of resolvedActions) {
             if (!act.enabled) { skipped.push(act); continue; }
+            currentTarget = act.target_path;
             const writtenFile = await contractCore.writeVaultFile(vault, act.target_path, act.proposed_content, re.normalizePath);
             if (act.operation === 'CREATE') {
               const overviewFile = contractCore.findOverviewFile(ctx.app, act.target_path, true, re.normalizePath);
@@ -579,6 +632,7 @@
             applied.push(act);
           }
 
+          currentTarget = '';
           const archivedTo = await moveToArchive(contractCore, vault, selected.source_file, false);
           const logPath = '_wiki/log.md';
           const prevLog = (await vault.adapter.exists(logPath))
@@ -596,21 +650,33 @@
           try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
 
           showNotice(`入库完成：执行 ${applied.length} 个动作，已归档原素材并清理提案。`);
+          delete root.dataset.sdDirty;
           st.selectedPath = '';
           st.forceOverwrite = false;
           containerEl.empty();
           cardDef.render(ctx, card, containerEl);
         } catch (error) {
-          showNotice(`审批入库失败：${error.message}`, 9000);
+          if (applied.length > 0) {
+            showNotice(
+              `入库中断：已写入 ${applied.length} 个（${applied.map(a => a.target_path).join('、')}），${currentTarget ? `写入「${currentTarget}」` : '后续收尾'}失败：${error.message}；提案 JSON 已保留。`,
+              10000
+            );
+          } else {
+            showNotice(`审批入库失败：${error.message}`, 9000);
+          }
+        } finally {
+          setDecisionBusy(false);
         }
       });
 
       const submitRewrite = async () => {
+        if (isSubmitting) return;
         const fb = feedbackInput.value.trim();
         if (!fb) {
           showNotice('请先填写打回修改意见。');
           return;
         }
+        setDecisionBusy(true);
         try {
           const nextJson = {
             ...selected,
@@ -621,11 +687,14 @@
           delete nextJson.filePath;
           await vault.adapter.write(selected.filePath, JSON.stringify(nextJson, null, 2));
           await copyText(approvalCore.buildRewritePrompt(selected, fb));
-          showNotice('已写回批注并复制「按批注重编」口令，可直接发给 Claudian。');
+          showNotice('已写回批注并复制「按批注重编」口令，可直接发给 AI 助手 / Claudian。');
+          delete root.dataset.sdDirty;
           containerEl.empty();
           cardDef.render(ctx, card, containerEl);
         } catch (error) {
           showNotice(`写回重编状态失败：${error.message}`);
+        } finally {
+          setDecisionBusy(false);
         }
       };
 
@@ -646,6 +715,8 @@
       });
 
       rejectBtn.addEventListener('click', async () => {
+        if (isSubmitting) return;
+        setDecisionBusy(true);
         try {
           const archivedTo = rejectArchCb.checked ? await moveToArchive(contractCore, vault, selected.source_file, true) : '';
           const logPath = '_wiki/log.md';
@@ -661,11 +732,14 @@
           await contractCore.writeVaultFile(vault, logPath, nextLog, re.normalizePath);
           await vault.adapter.remove(selected.filePath);
           showNotice('已拒绝并删除提案。');
+          delete root.dataset.sdDirty;
           st.selectedPath = '';
           containerEl.empty();
           cardDef.render(ctx, card, containerEl);
         } catch (error) {
           showNotice(`拒绝提案失败：${error.message}`);
+        } finally {
+          setDecisionBusy(false);
         }
       });
     },
@@ -691,7 +765,7 @@
     summitRegisterCard(cardDef, {
       kindLabel: '知识入库审批',
       templateLabel: '知识入库审批',
-      description: '可视化审阅 Claudian 生成的待入库提案 Diff、冲突预警与一键入库'
+      description: '可视化审阅 AI 生成的待入库提案 Diff、冲突预警与一键入库'
     });
   }
 })();

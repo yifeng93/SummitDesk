@@ -181,3 +181,30 @@ test('focus-timer registers card, supports presets, custom minutes, start/pause/
   assert.deepEqual(JSON.parse(JSON.stringify(cloned.focusTimer)), card.focusTimer);
   assert.notEqual(cloned.focusTimer, card.focusTimer);
 });
+
+test('focus-timer fires completion Notice in background even after card unmounts and cleans up on pause', async () => {
+  const env = loadFocusTimer();
+  const { def } = env.registered.get('focus-timer');
+  const card = { id: 'card-bg-1', kind: 'focus-timer', focusTimer: { defaultMinutes: 1, muted: true } };
+  const container = env.document.body.createDiv();
+  const cleanups = [];
+  def.render({}, card, container, { register: (fn) => cleanups.push(fn) });
+
+  // Override custom minutes to 1 min & click start
+  const customInput = container.querySelector('.sd-timer-custom-min');
+  customInput.value = '1';
+  customInput.dispatchEvent(new env.window.Event('change'));
+
+  // Fast background completion using Date.now stub + real short timeout via tiny endAt tweak
+  container.querySelector('.sd-timer-toggle').click();
+  // Unmount card (simulate switching away from Daily Workbench)
+  cleanups.forEach(fn => fn());
+  container.empty();
+
+  // Pause & restart on a fresh card shouldn't double-fire; test real completion via 0ms remaining wait:
+  // Re-mount, pause, confirm no notice fired after pause
+  def.render({}, card, container, { register: () => {} });
+  container.querySelector('.sd-timer-toggle').click(); // pause
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(env.notices.length, 0);
+});

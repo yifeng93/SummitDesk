@@ -319,14 +319,7 @@ function createFeishuAuthClient({
     return updated.userAccessToken;
   }
 
-  async function getValidAccessToken() {
-    const creds = store.load();
-    if (!creds.userAccessToken && !creds.refreshToken) {
-      throw makeReauthError('尚未完成飞书账号授权，请先点击「连接飞书账号」。');
-    }
-    if (!store.needsRefresh(creds, 300_000) && creds.userAccessToken) {
-      return creds.userAccessToken;
-    }
+  async function forceRefreshAccessToken() {
     if (!inFlightRefresh) {
       inFlightRefresh = performRefresh().finally(() => {
         inFlightRefresh = null;
@@ -335,12 +328,24 @@ function createFeishuAuthClient({
     return inFlightRefresh;
   }
 
+  async function getValidAccessToken() {
+    const creds = store.load();
+    if (!creds.userAccessToken && !creds.refreshToken) {
+      throw makeReauthError('尚未完成飞书账号授权，请先点击「连接飞书账号」。');
+    }
+    if (!store.needsRefresh(creds, 300_000) && creds.userAccessToken) {
+      return creds.userAccessToken;
+    }
+    return forceRefreshAccessToken();
+  }
+
   return {
     getEndpoints,
     buildAuthorizeUrl,
     startOAuthFlow,
     exchangeManualCode,
     getValidAccessToken,
+    forceRefreshAccessToken,
     cancelPendingFlow
   };
 }

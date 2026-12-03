@@ -123,7 +123,10 @@ function carrotWorkbenchCore() {
       const now = Date.now();
       const lastFeishu = Number(this.feishuServices?.refreshState?.lastFeishuSyncAt ?? this.__sdLastFeishuFocusRefreshAt ?? 0);
       const shouldRefreshFeishu = lastFeishu === 0 || (now - lastFeishu) >= core.FEISHU_FOCUS_THROTTLE_MS;
-      const kinds = shouldRefreshFeishu ? [...core.dataKinds, ...core.feishuKinds] : [...core.dataKinds];
+      const baseKinds = shouldRefreshFeishu ? [...core.dataKinds, ...core.feishuKinds] : [...core.dataKinds];
+      const hasDirtyApproval = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+        && Boolean(document.querySelector('.sd-wiki-approval[data-sd-dirty="true"]'));
+      const kinds = hasDirtyApproval ? baseKinds.filter(k => k !== 'wiki-approval') : baseKinds;
       if (shouldRefreshFeishu) {
         this.__sdLastFeishuFocusRefreshAt = now;
         if (this.feishuServices?.refreshState) this.feishuServices.refreshState.lastFeishuSyncAt = now;
@@ -138,15 +141,31 @@ function carrotWorkbenchCore() {
   const previousOnload = bs.prototype.onload;
   bs.prototype.onload = async function (...args) {
     const result = await previousOnload.apply(this, args);
-    this.register(() => { window.clearTimeout(this.__carrotFocusRefreshTimer); this.liveRefreshDebounced.cancel(); });
+    const hasDirtyApproval = () => typeof document !== 'undefined' && typeof document.querySelector === 'function'
+      && Boolean(document.querySelector('.sd-wiki-approval[data-sd-dirty="true"]'));
+    const scheduleWikiRefresh = () => {
+      window.clearTimeout(this.__sdWikiRefreshTimer);
+      this.__sdWikiRefreshTimer = window.setTimeout(() => {
+        this.__sdWikiRefreshTimer = null;
+        const kinds = hasDirtyApproval()
+          ? ['dept-projects', 'dept-recent']
+          : ['dept-projects', 'dept-recent', 'wiki-approval'];
+        this.refreshDataCards(kinds);
+      }, 300);
+    };
+    this.register(() => {
+      window.clearTimeout(this.__carrotFocusRefreshTimer);
+      window.clearTimeout(this.__sdWikiRefreshTimer);
+      this.liveRefreshDebounced.cancel();
+    });
     this.addCommand({ id: 'refresh-workbench-data', name: '刷新工作台数据', callback: () => this.refreshDataCards(core.dataKinds) });
     this.registerEvent(this.app.workspace.on('file-open', () => this.liveRefreshDebounced()));
     if (typeof this.app.metadataCache?.on === 'function') {
-      this.registerEvent(this.app.metadataCache.on('changed', () => this.refreshDataCards(['dept-projects', 'dept-recent', 'wiki-approval'])));
+      this.registerEvent(this.app.metadataCache.on('changed', scheduleWikiRefresh));
     }
     if (typeof this.app.vault?.on === 'function') {
       for (const evt of ['create', 'delete', 'rename']) {
-        this.registerEvent(this.app.vault.on(evt, () => this.refreshDataCards(['dept-projects', 'dept-recent', 'wiki-approval'])));
+        this.registerEvent(this.app.vault.on(evt, scheduleWikiRefresh));
       }
     }
     this.whenHomeLayoutReady(() => {

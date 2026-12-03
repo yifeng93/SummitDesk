@@ -254,3 +254,61 @@ test('LLM Wiki 2.0: supports 3 project kinds, model-agnostic AGENTS/GEMINI entry
   assert.match(idx, /未挂链 1 个/);
   assert.match(idx, /2026-12-02/);
 });
+
+test('auditWikiHealth detects empty/stray files, broken wikilinks (respecting \\|), unlinked attachments, pending markers, and module back-record gaps', () => {
+  const files = [
+    { path: 'AGENTS.md', name: 'AGENTS.md', basename: 'AGENTS', extension: 'md', stat: { size: 100, mtime: 100 }, content: '# Entry' },
+    { path: '游离空文件.md', name: '游离空文件.md', basename: '游离空文件', extension: 'md', stat: { size: 0, mtime: 100 }, content: '' },
+    { path: '游离笔记.md', name: '游离笔记.md', basename: '游离笔记', extension: 'md', stat: { size: 50, mtime: 100 }, content: 'stray' },
+    {
+      path: '社群/模块-破冰/模块-破冰.md',
+      name: '模块-破冰.md',
+      basename: '模块-破冰',
+      extension: 'md',
+      stat: { size: 200, mtime: 200 },
+      frontmatter: { type: 'project_overview', project: '模块-破冰', project_kind: 'asset', status: '进行中' },
+      content: '## 历次活动应用记录表\n| 活动 | 日期 |\n| --- | --- |\n'
+    },
+    {
+      path: '社群/春季沙龙/春季沙龙.md',
+      name: '春季沙龙.md',
+      basename: '春季沙龙',
+      extension: 'md',
+      stat: { size: 200, mtime: 210 },
+      frontmatter: { type: 'project_overview', project: '春季沙龙', project_kind: 'initiative', status: '进行中', used_modules: ['[[模块-破冰]]', '[[不存在模块]]'] },
+      content: '引用 [[模块-破冰\|破冰]] 与 [[不存在页面]]。\n- 场地费：待核验\n`[[忽略代码内示例]]`'
+    },
+    {
+      path: '社群/春季沙龙/活动复盘.md',
+      name: '活动复盘.md',
+      basename: '活动复盘',
+      extension: 'md',
+      stat: { size: 120, mtime: 220 },
+      frontmatter: { type: 'log', project: '春季沙龙', validity: 'current' },
+      content: '预算 TODO 补录'
+    },
+    { path: '社群/春季沙龙/附件/未挂链.pdf', name: '未挂链.pdf', basename: '未挂链', extension: 'pdf', stat: { size: 500, mtime: 230 } }
+  ];
+
+  const report = core.auditWikiHealth(files);
+  assert.equal(report.summary.emptyOrRootStray, 2);
+  assert.deepEqual(report.brokenLinks, [{ path: '社群/春季沙龙/春季沙龙.md', link: '不存在页面' }]);
+  assert.equal(report.summary.unlinkedAttachments, 1);
+  assert.equal(report.summary.pendingMarkerTotal, 2);
+  assert.equal(report.moduleSyncIssues.length, 2);
+  assert.ok(report.moduleSyncIssues.some(i => i.kind === 'missing_asset' && i.moduleName === '不存在模块'));
+  assert.ok(report.moduleSyncIssues.some(i => i.kind === 'missing_back_record' && i.assetName === '模块-破冰'));
+
+  // findOverviewFile prefers folder-note and falls back to legacy _项目总览.md
+  const folderNote = { path: '社群/春季沙龙/春季沙龙.md' };
+  const legacyNote = { path: '后勤/旧项目/_项目总览.md' };
+  const mockApp = {
+    vault: {
+      getMarkdownFiles: () => [],
+      getAbstractFileByPath: (p) => (p === folderNote.path ? folderNote : p === legacyNote.path ? legacyNote : null)
+    },
+    metadataCache: { getFileCache: () => ({}) }
+  };
+  assert.equal(core.findOverviewFile(mockApp, '社群/春季沙龙'), folderNote);
+  assert.equal(core.findOverviewFile(mockApp, '后勤/旧项目'), legacyNote);
+});

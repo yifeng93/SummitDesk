@@ -500,3 +500,60 @@ test('workbench-polish throttles Feishu cards within 60s on focus and refreshes 
   assert.ok(refreshes[2].includes('feishu-tasks'));
   assert.equal(intervalCalls, 0);
 });
+
+test('feishu-calendar & feishu-tasks serve 60s in-memory cache on re-render and reload on manual refresh', async () => {
+  // Calendar cache check
+  {
+    const { document, registered } = loadCardModule('src/feishu-calendar-card.js');
+    const { def } = registered.get('feishu-calendar');
+    let calCalls = 0;
+    const ctx = {
+      app: {},
+      plugin: {
+        feishuServices: {
+          store: { isAuthorized: () => true, load: () => ({}) },
+          api: { listCalendarInstances: async () => { calCalls++; return []; } },
+          refreshState: { lastFeishuSyncAt: 0 }
+        }
+      }
+    };
+    const card = { kind: 'feishu-calendar', feishuCalendar: { view: 'today' } };
+    const c = document.body.createDiv();
+    await def.render(ctx, card, c, {});
+    c.empty();
+    await def.render(ctx, card, c, {});
+    assert.equal(calCalls, 1, 'second render within 60s should hit cache');
+    c.querySelector('button[title="立即刷新飞书日历"]').click();
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(calCalls, 2, 'manual refresh button must force network fetch');
+  }
+
+  // Tasks cache check
+  {
+    const { document, registered } = loadCardModule('src/feishu-tasks-card.js');
+    const { def } = registered.get('feishu-tasks');
+    let taskCalls = 0;
+    const ctx = {
+      app: {},
+      plugin: {
+        feishuServices: {
+          store: { isAuthorized: () => true, load: () => ({}) },
+          api: {
+            listTasklists: async () => [],
+            listMyTasks: async () => { taskCalls++; return [{ guid: 't1', summary: '缓存任务', completed_at: '0', tasklists: [] }]; }
+          },
+          refreshState: { lastFeishuSyncAt: 0 }
+        }
+      }
+    };
+    const card = { kind: 'feishu-tasks', feishuTasks: { viewMode: 'agenda', focus: 'all', tasklistGuid: '' } };
+    const c = document.body.createDiv();
+    await def.render(ctx, card, c, {});
+    c.empty();
+    await def.render(ctx, card, c, {});
+    assert.equal(taskCalls, 1, 'second render within 60s should hit cache');
+    c.querySelector('button[title="刷新飞书任务"]').click();
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(taskCalls, 2, 'manual refresh button must force network fetch');
+  }
+});

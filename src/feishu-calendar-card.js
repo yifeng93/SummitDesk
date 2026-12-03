@@ -1,4 +1,24 @@
 /* Feishu Calendar card (Today / Next 7 Days, RSVP badges, direct meeting link, and shared feishuServices wiring). */
+function openSummitExternalLink(url) {
+  if (!url) return;
+  if (typeof globalThis.openExternalUrl === 'function') {
+    globalThis.openExternalUrl(url);
+    return;
+  }
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
+function openSummitFeishuSettings(ctx) {
+  const app = ctx?.app;
+  if (!app) return;
+  try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
+  app.setting?.open?.();
+  const id = ctx?.plugin?.manifest?.id || 'summit-desk';
+  app.setting?.openTabById?.(id);
+}
+
 function ensureSummitFeishuServices(plugin) {
   if (!plugin) return null;
   if (plugin.feishuServices) return plugin.feishuServices;
@@ -16,6 +36,8 @@ function ensureSummitFeishuServices(plugin) {
     store,
     auth,
     api,
+    openExternalLink: openSummitExternalLink,
+    openFeishuSettings: openSummitFeishuSettings,
     refreshState: { lastFeishuSyncAt: 0, lastCalendarSyncAt: 0, lastTasksSyncAt: 0 }
   };
   if (typeof plugin.register === 'function') {
@@ -36,25 +58,8 @@ function ensureSummitFeishuServices(plugin) {
     bs.prototype.__sdFeishuWired = true;
   }
 
-  function openExternalLink(url) {
-    if (!url) return;
-    if (typeof globalThis.openExternalUrl === 'function') {
-      globalThis.openExternalUrl(url);
-      return;
-    }
-    if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener');
-    }
-  }
-
-  function openFeishuSettings(ctx) {
-    const app = ctx?.app;
-    if (!app) return;
-    try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
-    app.setting?.open?.();
-    const id = ctx?.plugin?.manifest?.id || 'summit-desk';
-    app.setting?.openTabById?.(id);
-  }
+  const openExternalLink = openSummitExternalLink;
+  const openFeishuSettings = openSummitFeishuSettings;
 
   function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -100,7 +105,9 @@ function ensureSummitFeishuServices(plugin) {
       st = {
         view: card?.feishuCalendar?.view === 'week' ? 'week' : 'today',
         dayOffset: 0,
-        lastSyncAt: 0
+        lastSyncAt: 0,
+        forceNextFetch: false,
+        eventsByKey: new Map()
       };
       stateByCard.set(card, st);
     }
@@ -204,23 +211,39 @@ function ensureSummitFeishuServices(plugin) {
         cardDef.render(ctx, card, containerEl);
       });
       refreshBtn.addEventListener('click', () => {
+        st.forceNextFetch = true;
         if (services.refreshState) services.refreshState.lastFeishuSyncAt = Date.now();
         containerEl.empty();
         cardDef.render(ctx, card, containerEl);
       });
 
+      const cacheKey = `${st.view}:${st.view === 'today' ? st.dayOffset : 0}`;
+      const cached = st.eventsByKey.get(cacheKey);
+      const useCache = !st.forceNextFetch && cached && (Date.now() - cached.syncedAt) < 60_000;
+      st.forceNextFetch = false;
+
       const body = root.createDiv({ cls: 'sd-cal-body' });
-      const loadingEl = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在同步飞书日程' } });
-      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
-      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
-      loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
+      let loadingEl = null;
+      if (!useCache) {
+        loadingEl = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在同步飞书日程' } });
+        loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+        loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+        loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
+      }
 
       try {
-        const events = await services.api.listCalendarInstances(startSec, endSec);
-        st.lastSyncAt = Date.now();
-        if (services.refreshState) {
-          services.refreshState.lastCalendarSyncAt = st.lastSyncAt;
-          services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+        let events;
+        if (useCache) {
+          events = cached.events;
+          st.lastSyncAt = cached.syncedAt;
+        } else {
+          events = await services.api.listCalendarInstances(startSec, endSec);
+          st.lastSyncAt = Date.now();
+          st.eventsByKey.set(cacheKey, { events, syncedAt: st.lastSyncAt });
+          if (services.refreshState) {
+            services.refreshState.lastCalendarSyncAt = st.lastSyncAt;
+            services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+          }
         }
         const dt = new Date(st.lastSyncAt);
         syncLabel.textContent = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
@@ -296,7 +319,7 @@ function ensureSummitFeishuServices(plugin) {
           }
         }
       } catch (error) {
-        loadingEl.remove();
+        loadingEl?.remove();
         body.empty();
         if (error?.code === 'FEISHU_REAUTH_REQUIRED') {
           renderAuthPrompt(body, ctx, '飞书授权已过期，请重新授权', true);

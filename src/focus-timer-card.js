@@ -55,7 +55,8 @@
         muted: Boolean(cfg.muted),
         lastCfgMin: cfgMin,
         lastCfgMuted: Boolean(cfg.muted),
-        intervalId: null
+        intervalId: null,
+        completeTimeoutId: null
       };
       runtimeStateById.set(key, st);
     } else {
@@ -70,6 +71,42 @@
       }
     }
     return st;
+  }
+
+  function clearCompleteTimeout(st) {
+    if (st.completeTimeoutId != null) {
+      clearTimeout(st.completeTimeoutId);
+      st.completeTimeoutId = null;
+    }
+  }
+
+  function triggerComplete(st) {
+    if (!st.running && st.remainingSec === 0) return;
+    clearCompleteTimeout(st);
+    if (st.intervalId != null) {
+      clearInterval(st.intervalId);
+      st.intervalId = null;
+    }
+    st.running = false;
+    st.endAt = 0;
+    st.remainingSec = 0;
+    if (typeof re !== 'undefined' && re.Notice) {
+      new re.Notice('专注倒计时结束，休息一下吧！', 8000);
+    }
+    if (!st.muted) playChime();
+  }
+
+  function scheduleCompleteTimeout(st, onAfterComplete) {
+    clearCompleteTimeout(st);
+    if (!st.running) return;
+    const delayMs = Math.max(0, st.endAt - Date.now());
+    st.completeTimeoutId = setTimeout(() => {
+      st.completeTimeoutId = null;
+      if (!st.running) return;
+      triggerComplete(st);
+      onAfterComplete?.();
+    }, delayMs);
+    if (typeof st.completeTimeoutId?.unref === 'function') st.completeTimeoutId.unref();
   }
 
   function getRemainingSec(st) {
@@ -98,6 +135,19 @@
     render(ctx, card, containerEl, component) {
       const root = containerEl.createDiv({ cls: 'sd-card sd-focus-timer' });
       const st = getRuntimeState(card);
+
+      if (ctx?.plugin && !ctx.plugin.__sdFocusTimerCleanup && typeof ctx.plugin.register === 'function') {
+        ctx.plugin.__sdFocusTimerCleanup = true;
+        ctx.plugin.register(() => {
+          for (const item of runtimeStateById.values()) {
+            clearCompleteTimeout(item);
+            if (item.intervalId != null) {
+              clearInterval(item.intervalId);
+              item.intervalId = null;
+            }
+          }
+        });
+      }
 
       const clearTick = () => {
         if (st.intervalId != null) {
@@ -163,14 +213,7 @@
       let wasConnected = Boolean(root.isConnected);
 
       const notifyComplete = () => {
-        clearTick();
-        st.running = false;
-        st.endAt = 0;
-        st.remainingSec = 0;
-        if (typeof re !== 'undefined' && re.Notice) {
-          new re.Notice('专注倒计时结束，休息一下吧！', 8000);
-        }
-        if (!st.muted) playChime();
+        triggerComplete(st);
       };
 
       const syncUi = () => {
@@ -225,6 +268,7 @@
       function applyDurationMinutes(mins) {
         const clamped = clampMinutes(mins, 25);
         clearTick();
+        clearCompleteTimeout(st);
         st.running = false;
         st.endAt = 0;
         st.durationSec = clamped * 60;
@@ -261,17 +305,20 @@
           st.running = false;
           st.endAt = 0;
           clearTick();
+          clearCompleteTimeout(st);
         } else {
           if (st.remainingSec <= 0) st.remainingSec = st.durationSec;
           st.endAt = Date.now() + st.remainingSec * 1000;
           st.running = true;
           ensureInterval();
+          scheduleCompleteTimeout(st, () => { if (root.isConnected) syncUi(); });
         }
         syncUi();
       });
 
       resetBtn.addEventListener('click', () => {
         clearTick();
+        clearCompleteTimeout(st);
         st.running = false;
         st.endAt = 0;
         st.remainingSec = st.durationSec;
@@ -279,7 +326,10 @@
       });
 
       syncUi();
-      if (st.running) ensureInterval();
+      if (st.running) {
+        ensureInterval();
+        scheduleCompleteTimeout(st, () => { if (root.isConnected) syncUi(); });
+      }
     },
     renderEditor(containerEl, editorModal) {
       const card = editorModal.card;

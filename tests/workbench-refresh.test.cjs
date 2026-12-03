@@ -148,3 +148,45 @@ test('En.prototype.render packs switcher, compact search bar, subtle SummitDesk 
   assert.equal(editRoot.querySelector('.sd-topbar'),null);
   assert.equal(editRoot.classList.contains('sd-topbar-enabled'),false);
 });
+
+test('debounces vault/metadataCache bursts into one refresh and protects dirty wiki-approval drafts', async () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<!doctype html><html><body><div class="sd-wiki-approval" data-sd-dirty="true"></div></body></html>');
+  const events = {}, metaEvents = {}, vaultEvents = {}, timers = new Map(), refreshes = [];
+  let nextTimer = 0;
+  class View { constructor(){ this.plugin={settings:{}}; } render(){} refreshCards(k){ refreshes.push(k); return k.length; } onPaneMenu(){} }
+  class Plugin { async onload(){} whenHomeLayoutReady(){} register(){} addCommand(){} registerEvent(){} }
+  class Settings { homeSection(){} }
+  const sandbox = {
+    document: dom.window.document,
+    window: {
+      setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, ms }); return id; },
+      clearTimeout: (id) => timers.delete(id)
+    },
+    bs: Plugin, En: View, gs: Settings, Io: () => ({ kind: 'none' }), le: () => false,
+    require: () => ({ Notice: class {}, Setting: class {} })
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  const plugin = new Plugin();
+  plugin.settings = {};
+  plugin.refreshDataCards = (k) => { refreshes.push(k); return k.length; };
+  plugin.liveRefreshDebounced = Object.assign(() => {}, { cancel(){} });
+  plugin.app = {
+    workspace: { on: (k, cb) => { events[k] = cb; return {}; }, onLayoutReady: () => {} },
+    metadataCache: { on: (k, cb) => { metaEvents[k] = cb; return {}; } },
+    vault: { on: (k, cb) => { vaultEvents[k] = cb; return {}; } },
+    internalPlugins: { getPluginById: () => null }
+  };
+  await plugin.onload();
+  metaEvents.changed();
+  vaultEvents.create();
+  vaultEvents.rename();
+  assert.equal(timers.size, 1, 'multiple events should coalesce into a single 300ms timer');
+  for (const t of timers.values()) {
+    assert.equal(t.ms, 300);
+    t.fn();
+  }
+  assert.equal(refreshes.length, 1);
+  assert.deepEqual(Array.from(refreshes[0]), ['dept-projects', 'dept-recent'], 'dirty approval card must be skipped');
+});

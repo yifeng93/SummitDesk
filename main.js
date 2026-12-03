@@ -1799,7 +1799,10 @@ function carrotWorkbenchCore() {
       const now = Date.now();
       const lastFeishu = Number(this.feishuServices?.refreshState?.lastFeishuSyncAt ?? this.__sdLastFeishuFocusRefreshAt ?? 0);
       const shouldRefreshFeishu = lastFeishu === 0 || (now - lastFeishu) >= core.FEISHU_FOCUS_THROTTLE_MS;
-      const kinds = shouldRefreshFeishu ? [...core.dataKinds, ...core.feishuKinds] : [...core.dataKinds];
+      const baseKinds = shouldRefreshFeishu ? [...core.dataKinds, ...core.feishuKinds] : [...core.dataKinds];
+      const hasDirtyApproval = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+        && Boolean(document.querySelector('.sd-wiki-approval[data-sd-dirty="true"]'));
+      const kinds = hasDirtyApproval ? baseKinds.filter(k => k !== 'wiki-approval') : baseKinds;
       if (shouldRefreshFeishu) {
         this.__sdLastFeishuFocusRefreshAt = now;
         if (this.feishuServices?.refreshState) this.feishuServices.refreshState.lastFeishuSyncAt = now;
@@ -1814,15 +1817,31 @@ function carrotWorkbenchCore() {
   const previousOnload = bs.prototype.onload;
   bs.prototype.onload = async function (...args) {
     const result = await previousOnload.apply(this, args);
-    this.register(() => { window.clearTimeout(this.__carrotFocusRefreshTimer); this.liveRefreshDebounced.cancel(); });
+    const hasDirtyApproval = () => typeof document !== 'undefined' && typeof document.querySelector === 'function'
+      && Boolean(document.querySelector('.sd-wiki-approval[data-sd-dirty="true"]'));
+    const scheduleWikiRefresh = () => {
+      window.clearTimeout(this.__sdWikiRefreshTimer);
+      this.__sdWikiRefreshTimer = window.setTimeout(() => {
+        this.__sdWikiRefreshTimer = null;
+        const kinds = hasDirtyApproval()
+          ? ['dept-projects', 'dept-recent']
+          : ['dept-projects', 'dept-recent', 'wiki-approval'];
+        this.refreshDataCards(kinds);
+      }, 300);
+    };
+    this.register(() => {
+      window.clearTimeout(this.__carrotFocusRefreshTimer);
+      window.clearTimeout(this.__sdWikiRefreshTimer);
+      this.liveRefreshDebounced.cancel();
+    });
     this.addCommand({ id: 'refresh-workbench-data', name: '刷新工作台数据', callback: () => this.refreshDataCards(core.dataKinds) });
     this.registerEvent(this.app.workspace.on('file-open', () => this.liveRefreshDebounced()));
     if (typeof this.app.metadataCache?.on === 'function') {
-      this.registerEvent(this.app.metadataCache.on('changed', () => this.refreshDataCards(['dept-projects', 'dept-recent', 'wiki-approval'])));
+      this.registerEvent(this.app.metadataCache.on('changed', scheduleWikiRefresh));
     }
     if (typeof this.app.vault?.on === 'function') {
       for (const evt of ['create', 'delete', 'rename']) {
-        this.registerEvent(this.app.vault.on(evt, () => this.refreshDataCards(['dept-projects', 'dept-recent', 'wiki-approval'])));
+        this.registerEvent(this.app.vault.on(evt, scheduleWikiRefresh));
       }
     }
     this.whenHomeLayoutReady(() => {
@@ -2443,7 +2462,8 @@ function carrotHomeBindTooltips(root) {
         muted: Boolean(cfg.muted),
         lastCfgMin: cfgMin,
         lastCfgMuted: Boolean(cfg.muted),
-        intervalId: null
+        intervalId: null,
+        completeTimeoutId: null
       };
       runtimeStateById.set(key, st);
     } else {
@@ -2458,6 +2478,42 @@ function carrotHomeBindTooltips(root) {
       }
     }
     return st;
+  }
+
+  function clearCompleteTimeout(st) {
+    if (st.completeTimeoutId != null) {
+      clearTimeout(st.completeTimeoutId);
+      st.completeTimeoutId = null;
+    }
+  }
+
+  function triggerComplete(st) {
+    if (!st.running && st.remainingSec === 0) return;
+    clearCompleteTimeout(st);
+    if (st.intervalId != null) {
+      clearInterval(st.intervalId);
+      st.intervalId = null;
+    }
+    st.running = false;
+    st.endAt = 0;
+    st.remainingSec = 0;
+    if (typeof re !== 'undefined' && re.Notice) {
+      new re.Notice('专注倒计时结束，休息一下吧！', 8000);
+    }
+    if (!st.muted) playChime();
+  }
+
+  function scheduleCompleteTimeout(st, onAfterComplete) {
+    clearCompleteTimeout(st);
+    if (!st.running) return;
+    const delayMs = Math.max(0, st.endAt - Date.now());
+    st.completeTimeoutId = setTimeout(() => {
+      st.completeTimeoutId = null;
+      if (!st.running) return;
+      triggerComplete(st);
+      onAfterComplete?.();
+    }, delayMs);
+    if (typeof st.completeTimeoutId?.unref === 'function') st.completeTimeoutId.unref();
   }
 
   function getRemainingSec(st) {
@@ -2486,6 +2542,19 @@ function carrotHomeBindTooltips(root) {
     render(ctx, card, containerEl, component) {
       const root = containerEl.createDiv({ cls: 'sd-card sd-focus-timer' });
       const st = getRuntimeState(card);
+
+      if (ctx?.plugin && !ctx.plugin.__sdFocusTimerCleanup && typeof ctx.plugin.register === 'function') {
+        ctx.plugin.__sdFocusTimerCleanup = true;
+        ctx.plugin.register(() => {
+          for (const item of runtimeStateById.values()) {
+            clearCompleteTimeout(item);
+            if (item.intervalId != null) {
+              clearInterval(item.intervalId);
+              item.intervalId = null;
+            }
+          }
+        });
+      }
 
       const clearTick = () => {
         if (st.intervalId != null) {
@@ -2551,14 +2620,7 @@ function carrotHomeBindTooltips(root) {
       let wasConnected = Boolean(root.isConnected);
 
       const notifyComplete = () => {
-        clearTick();
-        st.running = false;
-        st.endAt = 0;
-        st.remainingSec = 0;
-        if (typeof re !== 'undefined' && re.Notice) {
-          new re.Notice('专注倒计时结束，休息一下吧！', 8000);
-        }
-        if (!st.muted) playChime();
+        triggerComplete(st);
       };
 
       const syncUi = () => {
@@ -2613,6 +2675,7 @@ function carrotHomeBindTooltips(root) {
       function applyDurationMinutes(mins) {
         const clamped = clampMinutes(mins, 25);
         clearTick();
+        clearCompleteTimeout(st);
         st.running = false;
         st.endAt = 0;
         st.durationSec = clamped * 60;
@@ -2649,17 +2712,20 @@ function carrotHomeBindTooltips(root) {
           st.running = false;
           st.endAt = 0;
           clearTick();
+          clearCompleteTimeout(st);
         } else {
           if (st.remainingSec <= 0) st.remainingSec = st.durationSec;
           st.endAt = Date.now() + st.remainingSec * 1000;
           st.running = true;
           ensureInterval();
+          scheduleCompleteTimeout(st, () => { if (root.isConnected) syncUi(); });
         }
         syncUi();
       });
 
       resetBtn.addEventListener('click', () => {
         clearTick();
+        clearCompleteTimeout(st);
         st.running = false;
         st.endAt = 0;
         st.remainingSec = st.durationSec;
@@ -2667,7 +2733,10 @@ function carrotHomeBindTooltips(root) {
       });
 
       syncUi();
-      if (st.running) ensureInterval();
+      if (st.running) {
+        ensureInterval();
+        scheduleCompleteTimeout(st, () => { if (root.isConnected) syncUi(); });
+      }
     },
     renderEditor(containerEl, editorModal) {
       const card = editorModal.card;
@@ -3194,14 +3263,7 @@ function createFeishuAuthClient({
     return updated.userAccessToken;
   }
 
-  async function getValidAccessToken() {
-    const creds = store.load();
-    if (!creds.userAccessToken && !creds.refreshToken) {
-      throw makeReauthError('尚未完成飞书账号授权，请先点击「连接飞书账号」。');
-    }
-    if (!store.needsRefresh(creds, 300_000) && creds.userAccessToken) {
-      return creds.userAccessToken;
-    }
+  async function forceRefreshAccessToken() {
     if (!inFlightRefresh) {
       inFlightRefresh = performRefresh().finally(() => {
         inFlightRefresh = null;
@@ -3210,12 +3272,24 @@ function createFeishuAuthClient({
     return inFlightRefresh;
   }
 
+  async function getValidAccessToken() {
+    const creds = store.load();
+    if (!creds.userAccessToken && !creds.refreshToken) {
+      throw makeReauthError('尚未完成飞书账号授权，请先点击「连接飞书账号」。');
+    }
+    if (!store.needsRefresh(creds, 300_000) && creds.userAccessToken) {
+      return creds.userAccessToken;
+    }
+    return forceRefreshAccessToken();
+  }
+
   return {
     getEndpoints,
     buildAuthorizeUrl,
     startOAuthFlow,
     exchangeManualCode,
     getValidAccessToken,
+    forceRefreshAccessToken,
     cancelPendingFlow
   };
 }
@@ -3248,6 +3322,7 @@ function createFeishuApiClient({
   authClient,
   store,
   requestUrl,
+  readTimeoutMs = 15_000,
   writeTimeoutMs = 15_000
 } = {}) {
   if (!authClient) throw new Error('createFeishuApiClient requires authClient');
@@ -3278,7 +3353,24 @@ function createFeishuApiClient({
     return { status: Number(res?.status || 0), data: data || {} };
   }
 
-  async function requestRead(method, pathAndQuery, body) {
+  async function raceWithTimeout(promise, ms, message) {
+    let timer = null;
+    try {
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(message);
+          err.code = 'ETIMEDOUT';
+          reject(err);
+        }, ms);
+        if (typeof timer.unref === 'function') timer.unref();
+      });
+      return await Promise.race([promise, timeoutPromise]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function requestRead(method, pathAndQuery, body, retried = false) {
     const token = await authClient.getValidAccessToken();
     const apiBase = getApiBase();
     const reqFn = resolveRequestUrl();
@@ -3292,15 +3384,29 @@ function createFeishuApiClient({
       throw: false
     };
     if (body !== undefined) req.body = JSON.stringify(body);
-    const res = await reqFn(req);
+    let res;
+    try {
+      res = await raceWithTimeout(reqFn(req), readTimeoutMs, 'FEISHU_READ_TIMEOUT');
+    } catch (error) {
+      if (error?.code === 'ETIMEDOUT' || error?.message === 'FEISHU_READ_TIMEOUT') {
+        throw new FeishuApiError('飞书读取超时，请点击刷新重试。', { code: 'FEISHU_API_ERROR', status: 0 });
+      }
+      throw new FeishuApiError(error?.message || '飞书读取请求异常', { code: 'FEISHU_API_ERROR' });
+    }
     const { status, data } = parseJsonResponse(res);
     if (status === 401) {
-      const err = new FeishuApiError(data.msg || '飞书登录已过期，请重新授权。', {
+      const canAutoRefresh = !retried
+        && typeof authClient.forceRefreshAccessToken === 'function'
+        && Boolean(store?.load?.()?.refreshToken);
+      if (canAutoRefresh) {
+        await authClient.forceRefreshAccessToken();
+        return requestRead(method, pathAndQuery, body, true);
+      }
+      throw new FeishuApiError(data.msg || '飞书登录已过期，请重新授权。', {
         code: 'FEISHU_REAUTH_REQUIRED',
         feishuCode: data.code ?? null,
         status
       });
-      throw err;
     }
     if (status >= 400 || (data.code !== undefined && data.code !== 0)) {
       throw new FeishuApiError(data.msg || data.error_description || `飞书接口请求失败 (HTTP ${status})`, {
@@ -3327,18 +3433,9 @@ function createFeishuApiClient({
       throw: false
     };
 
-    let timer = null;
     let res;
     try {
-      const timeoutPromise = new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          const err = new Error('FEISHU_WRITE_TIMEOUT');
-          err.code = 'ETIMEDOUT';
-          reject(err);
-        }, writeTimeoutMs);
-        if (typeof timer.unref === 'function') timer.unref();
-      });
-      res = await Promise.race([reqFn(req), timeoutPromise]);
+      res = await raceWithTimeout(reqFn(req), writeTimeoutMs, 'FEISHU_WRITE_TIMEOUT');
     } catch (error) {
       if (
         error?.name === 'AbortError' ||
@@ -3351,8 +3448,6 @@ function createFeishuApiClient({
         throw new FeishuUncertainWriteError(undefined, { clientToken, cause: error });
       }
       throw new FeishuApiError(error?.message || '飞书写入请求异常', { code: 'FEISHU_API_ERROR' });
-    } finally {
-      if (timer) clearTimeout(timer);
     }
 
     const { status, data } = parseJsonResponse(res);
@@ -3799,6 +3894,26 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 }
 
 /* Feishu Calendar card (Today / Next 7 Days, RSVP badges, direct meeting link, and shared feishuServices wiring). */
+function openSummitExternalLink(url) {
+  if (!url) return;
+  if (typeof globalThis.openExternalUrl === 'function') {
+    globalThis.openExternalUrl(url);
+    return;
+  }
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
+function openSummitFeishuSettings(ctx) {
+  const app = ctx?.app;
+  if (!app) return;
+  try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
+  app.setting?.open?.();
+  const id = ctx?.plugin?.manifest?.id || 'summit-desk';
+  app.setting?.openTabById?.(id);
+}
+
 function ensureSummitFeishuServices(plugin) {
   if (!plugin) return null;
   if (plugin.feishuServices) return plugin.feishuServices;
@@ -3816,6 +3931,8 @@ function ensureSummitFeishuServices(plugin) {
     store,
     auth,
     api,
+    openExternalLink: openSummitExternalLink,
+    openFeishuSettings: openSummitFeishuSettings,
     refreshState: { lastFeishuSyncAt: 0, lastCalendarSyncAt: 0, lastTasksSyncAt: 0 }
   };
   if (typeof plugin.register === 'function') {
@@ -3836,25 +3953,8 @@ function ensureSummitFeishuServices(plugin) {
     bs.prototype.__sdFeishuWired = true;
   }
 
-  function openExternalLink(url) {
-    if (!url) return;
-    if (typeof globalThis.openExternalUrl === 'function') {
-      globalThis.openExternalUrl(url);
-      return;
-    }
-    if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener');
-    }
-  }
-
-  function openFeishuSettings(ctx) {
-    const app = ctx?.app;
-    if (!app) return;
-    try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
-    app.setting?.open?.();
-    const id = ctx?.plugin?.manifest?.id || 'summit-desk';
-    app.setting?.openTabById?.(id);
-  }
+  const openExternalLink = openSummitExternalLink;
+  const openFeishuSettings = openSummitFeishuSettings;
 
   function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -3900,7 +4000,9 @@ function ensureSummitFeishuServices(plugin) {
       st = {
         view: card?.feishuCalendar?.view === 'week' ? 'week' : 'today',
         dayOffset: 0,
-        lastSyncAt: 0
+        lastSyncAt: 0,
+        forceNextFetch: false,
+        eventsByKey: new Map()
       };
       stateByCard.set(card, st);
     }
@@ -4004,23 +4106,39 @@ function ensureSummitFeishuServices(plugin) {
         cardDef.render(ctx, card, containerEl);
       });
       refreshBtn.addEventListener('click', () => {
+        st.forceNextFetch = true;
         if (services.refreshState) services.refreshState.lastFeishuSyncAt = Date.now();
         containerEl.empty();
         cardDef.render(ctx, card, containerEl);
       });
 
+      const cacheKey = `${st.view}:${st.view === 'today' ? st.dayOffset : 0}`;
+      const cached = st.eventsByKey.get(cacheKey);
+      const useCache = !st.forceNextFetch && cached && (Date.now() - cached.syncedAt) < 60_000;
+      st.forceNextFetch = false;
+
       const body = root.createDiv({ cls: 'sd-cal-body' });
-      const loadingEl = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在同步飞书日程' } });
-      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
-      loadingEl.createDiv({ cls: 'sd-skeleton-row' });
-      loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
+      let loadingEl = null;
+      if (!useCache) {
+        loadingEl = body.createDiv({ cls: 'sd-skeleton-list', attr: { 'aria-label': '正在同步飞书日程' } });
+        loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+        loadingEl.createDiv({ cls: 'sd-skeleton-row' });
+        loadingEl.createDiv({ cls: 'sd-skeleton-row is-short' });
+      }
 
       try {
-        const events = await services.api.listCalendarInstances(startSec, endSec);
-        st.lastSyncAt = Date.now();
-        if (services.refreshState) {
-          services.refreshState.lastCalendarSyncAt = st.lastSyncAt;
-          services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+        let events;
+        if (useCache) {
+          events = cached.events;
+          st.lastSyncAt = cached.syncedAt;
+        } else {
+          events = await services.api.listCalendarInstances(startSec, endSec);
+          st.lastSyncAt = Date.now();
+          st.eventsByKey.set(cacheKey, { events, syncedAt: st.lastSyncAt });
+          if (services.refreshState) {
+            services.refreshState.lastCalendarSyncAt = st.lastSyncAt;
+            services.refreshState.lastFeishuSyncAt = st.lastSyncAt;
+          }
         }
         const dt = new Date(st.lastSyncAt);
         syncLabel.textContent = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
@@ -4096,7 +4214,7 @@ function ensureSummitFeishuServices(plugin) {
           }
         }
       } catch (error) {
-        loadingEl.remove();
+        loadingEl?.remove();
         body.empty();
         if (error?.code === 'FEISHU_REAUTH_REQUIRED') {
           renderAuthPrompt(body, ctx, '飞书授权已过期，请重新授权', true);
@@ -4145,17 +4263,14 @@ function ensureSummitFeishuServices(plugin) {
   function pad2(n) { return String(n).padStart(2, '0'); }
 
   function openExternalLink(url) {
+    if (typeof openSummitExternalLink === 'function') return openSummitExternalLink(url);
     if (!url) return;
-    if (typeof globalThis.openExternalUrl === 'function') {
-      globalThis.openExternalUrl(url);
-      return;
-    }
-    if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener');
-    }
+    if (typeof globalThis.openExternalUrl === 'function') globalThis.openExternalUrl(url);
+    else if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank', 'noopener');
   }
 
   function openFeishuSettings(ctx) {
+    if (typeof openSummitFeishuSettings === 'function') return openSummitFeishuSettings(ctx);
     const app = ctx?.app;
     if (!app) return;
     try { app.saveLocalStorage?.('hearth-settings-tab', 'feishu'); } catch {}
@@ -4664,7 +4779,8 @@ function ensureSummitFeishuServices(plugin) {
         }
       });
 
-      await loadData(true);
+      const isStale = !st.loadedOnce || (Date.now() - st.lastSyncAt) >= 60_000;
+      await loadData(isStale);
     },
     renderEditor(containerEl, editorModal) {
       const card = editorModal.card;
@@ -5008,6 +5124,7 @@ function createWikiContractCore() {
 
 - \`AGENTS.md\`：全库模型无关标准入口（\`CLAUDE.md\` / \`GEMINI.md\` 为其轻指针）。
 - \`_wiki/index.md\`：**全局总目录地图**（由 SummitDesk 在新建、同步附件与审批入库时确定性自动重建；任何大模型问答或编译前必须先读此目录）。
+- \`_wiki/LOCAL_RULES.md\`：本知识库专属规则（如隐私脱敏名单、跨文档联动明细）；**插件「升级契约」时严格保留不覆盖**。
 - \`_wiki/CONVENTIONS.md\` & \`_wiki/log.md\`：本契约规范与倒序操作日志。
 - \`_收件箱/\`：日常口述逐字稿、会议速记与碎片纯文字素材（\`.md\`/\`.txt\`），等待大模型编译。
 - \`_待审批/\`：大模型生成的结构化 JSON 审批提案（\`<proposal_id>.json\`），由 SummitDesk「审批中心」渲染 Diff 与入库。**审批通过或拒绝后立即删除临时 JSON，并在 \`_wiki/log.md\` 记录归档。**
@@ -5017,7 +5134,7 @@ function createWikiContractCore() {
 
 ## 2. 三类项目模型（\`project_kind\`）与附件约定
 
-根目录按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下保持两级扁平结构 \`<部门>/<项目>/_项目总览.md\`，通过 Frontmatter 中的 \`project_kind\` 区分三种形态（缺失时默认视为 \`initiative\`）：
+根目录按部门组织（如 \`社群/\`、\`后勤/\`、\`IT/\`、\`可复用资产/\`），部门下保持两级扁平结构 \`<部门>/<项目>/<项目>.md\`（同名总览页，兼容历史 \`_项目总览.md\`，统一以 \`type: project_overview\` 识别），通过 Frontmatter 中的 \`project_kind\` 区分三种形态（缺失时默认视为 \`initiative\`）：
 
 1. \`direction\`（**长期主题**）：如「社群整体发展与思考」「组织AI工具链与知识库演进规划」，承载长期命题、策略思考与年度决策。
 2. \`initiative\`（**活动/交付项目**）：如「2026春季校友沙龙」，承载具体方案、预算结算、学员反馈、附件及 \`used_modules\`（双链引用所复用的模块）。
@@ -5040,7 +5157,7 @@ updated: 2026-12-02
 ---
 \`\`\`
 
-- **项目附件（\`附件/\`）**：人工放入 \`<部门>/<项目>/附件/\` 的 \`.jpg\` / \`.png\` / \`.pdf\` / \`.txt\` 文件，须在 \`_项目总览.md\` 的 \`## 项目附件\` 小节与相关知识页中用 \`[[附件名.ext]]\` 建立双链。SummitDesk 部门卡片会自动检测未关联附件并提供一键同步。
+- **项目附件（\`附件/\`）**：人工放入 \`<部门>/<项目>/附件/\` 的 \`.jpg\` / \`.png\` / \`.pdf\` / \`.txt\` 文件，须在项目总览页（\`<项目>.md\`）的 \`## 项目附件\` 小节与相关知识页中用 \`[[附件名.ext]]\` 建立双链。SummitDesk 部门卡片会自动检测未关联附件并提供一键同步。
 
 ## 3. 知识页分类、时效性（\`validity\`）与双向沉淀原则
 
@@ -5099,10 +5216,28 @@ updated: 2026-12-02
 
 ## 5. 知识库体检（Lint）规范
 
-当用户发出 **「知识库体检」** 口令时，大模型结合 \`_wiki/index.md\` 执行只读健康审计并向用户输出体检报告（如需修复则生成 \`_待审批/*.json\`）：
-1. 检查 \`_wiki/index.md\` 中标注「未挂链 N 个」的项目附件与孤立文档；
-2. 检查 \`initiative\` 的 \`used_modules\` 是否都能在全库 \`asset\` 模块中找到，并核对对应模块 \`## 历次活动应用记录表\` 是否遗漏该次活动效果沉淀；
-3. 检查同主题笔记是否存在未标 \`superseded\` 的口径冲突、或断链 \`[[...]]\`。
+当用户发出 **「知识库体检」** 口令时，可先建议用户在 SummitDesk 运行「知识库一键体检」获取确定性扫描结果，或结合 \`_wiki/index.md\` 执行只读健康审计并向用户输出体检报告（如需修复则生成 \`_待审批/*.json\`）：
+1. 检查根目录游离/空文件、断链 \`[[...]]\` 与 \`_wiki/index.md\` 中标注「未挂链 N 个」的项目附件；
+2. 检查已落地 \`initiative\` 的 \`used_modules\` 是否都能在全库 \`asset\` 模块中找到，并核对对应模块 \`## 历次活动应用记录表\` 是否遗漏该次活动效果沉淀；
+3. 检查同主题笔记是否存在未标 \`superseded\` 的口径冲突，以及长期挂起的「待核验/待补录」项。
+
+## 6. 迭代版本记录与替代标注边界
+
+- 发生实质口径变更时，**禁止在知识页正文堆积 AI 修订流水账**；若新方案根本替代旧版，保留旧页并改 \`validity: superseded\`（首行注明替代去向）；若就地迭代，文末仅留 1 行/次的精简「关键决策变更」（日期 + 变更结论），完整审批轨迹统一记入 \`_wiki/log.md\`。
+- 组织级隐私脱敏、实名名单与全库联动细则见 \`_wiki/LOCAL_RULES.md\`（若存在）。
+`;
+  }
+
+  function buildLocalRulesMarkdown() {
+    return `# _wiki/LOCAL_RULES.md — 本库专属规则（升级契约时保留）
+
+> 本文件由知识库所有者自行维护，SummitDesk 执行「同步/升级知识库契约」时**绝不覆盖**。可将组织级隐私脱敏名单、跨部门口径联动检查表或特定书写规范写在此处。
+
+## 一、人名与隐私脱敏规则
+- （按需填写：哪些内部工作人员/嘉宾可实名，哪些普通参与者反馈必须匿名脱敏。）
+
+## 二、口径联动检查清单
+- （按需填写：改动某类战略/预算/模块时，需联动核对哪些关联文档与总览页。）
 `;
   }
 
@@ -5112,16 +5247,17 @@ updated: 2026-12-02
 本知识库遵循 **LLM Wiki 2.0** 模型无关契约。无论你使用 Claude、Gemini、Codex、Cursor 还是本地开源 Agent，开始任何任务前请按以下顺序先读取上下文：
 1. \`@_wiki/CONVENTIONS.md\`（目录边界、三类项目 \`project_kind\`、YAML 与 JSON 协议）
 2. \`@_wiki/index.md\`（全库项目总目录与跨部门可复用模块速查表）
+3. \`@_wiki/LOCAL_RULES.md\`（若存在：本库专属隐私脱敏与全库联动规则，插件升级时保留）
 
 ## 一、日常检索与问答规则
 1. **先查地图再精读**：优先依据 \`_wiki/index.md\` 定位相关部门/项目/可复用模块与 \`validity: current\` 现行知识页，不盲目全库扫描，也不引用 \`_收件箱/\`、\`_待审批/\`、\`_原始归档/\`、\`_wiki/\` 或 \`review_status: draft\`。
 2. **区分三类项目语义**：\`direction\`（长期主题/发展思考）、\`initiative\`（具体活动/交付，关注方案/预算/反馈/\`used_modules\`）、\`asset\`（可复用模块，关注标准要点与 \`## 历次活动应用记录表\`）。
-3. **感知项目附件**：回答项目细节时结合 \`_项目总览.md\` 的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时使用 \`[[文件名.ext]]\` 双链。
+3. **感知项目附件**：回答项目细节时结合项目总览页（\`<项目>.md\`，兼容历史 \`_项目总览.md\`）的 \`## 项目附件\` 及同目录 \`附件/\` 下的 \`.jpg\`/\`.png\`/\`.pdf\`/\`.txt\`；新建或更新知识页提及附件时使用 \`[[文件名.ext]]\` 双链。
 4. **单一真源**：飞书日历与任务在 SummitDesk 工作台直连管理，不批量转存为笔记。
 
 ## 二、收到「处理新信息」口令时（Inbox → 审批提案）
 1. 检查 \`_收件箱/\` 中尚无对应 \`_待审批/*.json\` 的 \`.md\` / \`.txt\` 文件。
-2. 结合 \`_wiki/index.md\`、所属项目 \`_项目总览.md\` 与相关正式页判断归属与口径冲突；若新信息推翻旧结论/预算/评级，填写 \`conflict_warning\`。
+2. 结合 \`_wiki/index.md\`、所属项目总览页与相关正式页判断归属与口径冲突；若新信息推翻旧结论/预算/评级，填写 \`conflict_warning\`。
 3. **双向复利沉淀**：若素材涉及某次活动（\`initiative\`）的学员反馈或执行复盘，须在同一份提案 \`actions\` 中**同步更新活动反馈页与所用模块（\`asset\`）的 \`## 历次活动应用记录表\`**。
 4. 只写 \`_待审批/prop-YYYYMMDD-<slug>.json\`（\`UPDATE\` 必须计算 \`original_sha256\`），**严禁直接修改正式目录或移动 \`_收件箱/\` 原件**。
 
@@ -5131,6 +5267,9 @@ updated: 2026-12-02
 
 ## 四、收到「知识库体检」口令时
 1. 对照 \`_wiki/CONVENTIONS.md\` 第 5 节执行断链、未挂链附件、\`used_modules\` 漏记反馈表、以及未标 \`superseded\` 口径冲突审计，并输出修复建议（必要时生成 \`_待审批/\` 提案）。
+
+## 五、精简演进与替代标注
+1. 发生实质口径变更时，禁止在正文堆积冗长 AI 修订流水账；根本替代旧版时保留旧页并将 \`validity\` 改为 \`superseded\`（首行注明替代去向）；就地演进时文末仅留 1 行/次「关键决策变更」，完整记录见 \`_wiki/log.md\`。
 `;
   }
 
@@ -5218,16 +5357,7 @@ ${body}`;
     return String(text || '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').trim() || '—';
   }
 
-  function buildWikiIndexMarkdown(files, { generatedAt = formatLocalDate() } = {}) {
-    const list = Array.isArray(files) ? files : [];
-    const activeFiles = list.filter((f) => {
-      if (!f || typeof f.path !== 'string') return false;
-      if (isExcludedPath(f.path)) return false;
-      const fm = getFrontmatter(f);
-      if (safeStr(fm.review_status) === 'draft') return false;
-      return true;
-    });
-
+  function collectDepartmentBundles(activeFiles) {
     const priorityDepts = ['社群', '后勤', 'IT', '可复用资产'];
     const deptSet = new Set();
     for (const f of activeFiles) {
@@ -5247,12 +5377,23 @@ ${body}`;
       }
       return a.localeCompare(b, 'zh-CN');
     });
-
-    const deptBundles = departments.map((dept) => ({
+    return departments.map((dept) => ({
       dept,
       projects: collectDepartmentProjects(activeFiles, dept, 'default')
     }));
+  }
 
+  function buildWikiIndexMarkdown(files, { generatedAt = formatLocalDate() } = {}) {
+    const list = Array.isArray(files) ? files : [];
+    const activeFiles = list.filter((f) => {
+      if (!f || typeof f.path !== 'string') return false;
+      if (isExcludedPath(f.path)) return false;
+      const fm = getFrontmatter(f);
+      if (safeStr(fm.review_status) === 'draft') return false;
+      return true;
+    });
+
+    const deptBundles = collectDepartmentBundles(activeFiles);
     const allProjects = deptBundles.flatMap(b => b.projects);
     const allAssets = allProjects.filter(p => p.projectKind === 'asset');
     const totalCurrentNotes = allProjects.reduce((acc, p) => acc + p.subNotes.filter(n => n.validity === 'current').length, 0);
@@ -5264,17 +5405,17 @@ ${body}`;
       '',
       `> 最近重建：${generatedAt} ｜ 由 SummitDesk 自动维护。任何大模型（Claude / Gemini / Codex / 本地模型）回答问题或处理 \`_收件箱/\` 前请先通读本页定位目标文档。`,
       '',
-      `- **全库概览**：${departments.length} 个部门 ｜ ${allProjects.length} 个项目/主题 ｜ ${allAssets.length} 个可复用模块 ｜ ${totalCurrentNotes} 篇现行知识页 ｜ ${totalAttachments} 个附件${totalUnlinked ? `（其中未挂链 ${totalUnlinked} 个）` : ''}`,
+      `- **全库概览**：${deptBundles.length} 个部门 ｜ ${allProjects.length} 个项目/主题 ｜ ${allAssets.length} 个可复用模块 ｜ ${totalCurrentNotes} 篇现行知识页 ｜ ${totalAttachments} 个附件${totalUnlinked ? `（其中未挂链 ${totalUnlinked} 个）` : ''}`,
       '',
       '## 跨部门可复用模块速查表',
       ''
     ];
 
     if (allAssets.length) {
-      lines.push('| 模块 | 归属部门 | 状态 | 一句话定位 | 总览路径 |');
-      lines.push('| --- | --- | --- | --- | --- |');
+      lines.push('| 模块 | 归属部门 | 状态 | 一句话定位 |');
+      lines.push('| --- | --- | --- | --- |');
       for (const asset of allAssets) {
-        lines.push(`| [[${asset.overviewPath}\\|${escapeCell(asset.project)}]] | ${escapeCell(asset.department)} | ${escapeCell(asset.status)} | ${escapeCell(asset.summary)} | \`${asset.overviewPath}\` |`);
+        lines.push(`| [[${asset.overviewPath}\\|${escapeCell(asset.project)}]] | ${escapeCell(asset.department)} | ${escapeCell(asset.status)} | ${escapeCell(asset.summary)} |`);
       }
     } else {
       lines.push('_暂无标记为 `project_kind: asset` 的可复用模块。_');
@@ -5298,6 +5439,11 @@ ${body}`;
             ? ` · 附件 ${p.attachmentCount} 个${p.unlinkedAttachments.length ? `（未挂链 ${p.unlinkedAttachments.length} 个）` : ''}`
             : '';
           const modNote = p.usedModules.length ? ` · 复用模块：${p.usedModules.join('、')}` : '';
+          if (p.status === '已归档') {
+            const subCountNote = p.subNotes.length ? ` · 含 ${p.subNotes.length} 篇归档页` : '';
+            lines.push(`- **[[${p.overviewPath}|${p.project}]]** \`${p.status}\`${p.summary ? ` — ${p.summary}` : ''}${subCountNote}${attNote}`);
+            continue;
+          }
           lines.push(`- **[[${p.overviewPath}|${p.project}]]** \`${p.status}\`${p.summary ? ` — ${p.summary}` : ''}${modNote}${attNote}`);
           const activeSubs = p.subNotes.filter(n => n.validity === 'current');
           for (const sub of activeSubs) {
@@ -5451,7 +5597,153 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
         return f;
       }
     }
-    return app?.vault?.getAbstractFileByPath?.(`${prefix}_项目总览.md`) || null;
+    const dirName = dir.split('/').pop();
+    return app?.vault?.getAbstractFileByPath?.(`${prefix}${dirName}.md`)
+      || app?.vault?.getAbstractFileByPath?.(`${prefix}_项目总览.md`)
+      || null;
+  }
+
+  function auditWikiHealth(files) {
+    const list = Array.isArray(files) ? files : [];
+    const ENTRY_FILES = new Set(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
+    const PENDING_RE = /(待核验|待补录|待确认|待补|\bTODO\b|\bTBD\b)/g;
+
+    const emptyOrRootStray = [];
+    const brokenLinks = [];
+    const unlinkedAttachments = [];
+    const pendingMarkers = [];
+    const moduleSyncIssues = [];
+
+    const activeFiles = [];
+    const allRelSet = new Set();
+    const allBasenameSet = new Set();
+
+    for (const f of list) {
+      if (!f || typeof f.path !== 'string') continue;
+      const norm = String(f.path).replace(/\\/g, '/');
+      if (isExcludedPath(norm)) continue;
+      const name = fileNameOf(f);
+      if (name.startsWith('.')) continue;
+
+      if (Number(f?.stat?.size) === 0) {
+        emptyOrRootStray.push({ path: norm, reason: '空文件 (0B)' });
+      } else if (!norm.includes('/') && !ENTRY_FILES.has(norm)) {
+        emptyOrRootStray.push({ path: norm, reason: '根目录游离文件' });
+      }
+
+      const fm = getFrontmatter(f);
+      if (safeStr(fm.review_status) === 'draft') continue;
+      activeFiles.push(f);
+
+      allRelSet.add(norm);
+      if (isMarkdownFile(f)) {
+        allRelSet.add(norm.replace(/\.md$/i, ''));
+        allBasenameSet.add(baseNameOf(f));
+      }
+      allBasenameSet.add(name);
+    }
+
+    for (const f of activeFiles) {
+      if (!isMarkdownFile(f)) continue;
+      const norm = String(f.path).replace(/\\/g, '/');
+      if (ENTRY_FILES.has(norm) || typeof f.content !== 'string') continue;
+
+      const stripped = f.content.replace(/```[\s\S]*?```/g, '');
+      const linkScan = stripped.replace(/`[^`\n]*`/g, '');
+      const seenLinks = new Set();
+      for (const m of linkScan.matchAll(/\[\[([^\]]+)\]\]/g)) {
+        const target = m[1].split(/\\?\|/)[0].split('#')[0].trim();
+        if (!target || target.includes('...') || target === '文件名.ext' || target === '附件名.ext') continue;
+        if (seenLinks.has(target)) continue;
+        if (!allRelSet.has(target) && !allBasenameSet.has(target)) {
+          seenLinks.add(target);
+          brokenLinks.push({ path: norm, link: target });
+        }
+      }
+
+      let count = 0;
+      const samples = [];
+      for (const line of stripped.split(/\r?\n/)) {
+        const hits = line.match(PENDING_RE);
+        if (hits) {
+          count += hits.length;
+          if (samples.length < 2) samples.push(line.trim().slice(0, 90));
+        }
+      }
+      if (count > 0) {
+        pendingMarkers.push({ path: norm, count, samples });
+      }
+    }
+
+    const deptBundles = collectDepartmentBundles(activeFiles);
+    const allProjects = deptBundles.flatMap(b => b.projects);
+    const assetByName = new Map();
+    for (const p of allProjects) {
+      if (p.projectKind === 'asset') {
+        assetByName.set(p.project, p);
+        assetByName.set(baseNameOf(p.file), p);
+      }
+    }
+
+    for (const p of allProjects) {
+      if (p.unlinkedAttachments.length > 0) {
+        unlinkedAttachments.push({
+          department: p.department,
+          project: p.project,
+          overviewPath: p.overviewPath,
+          attachments: p.unlinkedAttachments.map(a => a.name)
+        });
+      }
+      for (const rawMod of p.usedModules) {
+        const cleanMod = String(rawMod).replace(/^\[\[|\]\]$/g, '').split(/\\?\|/)[0].split('#')[0].trim();
+        if (!cleanMod) continue;
+        const asset = assetByName.get(cleanMod);
+        if (!asset) {
+          moduleSyncIssues.push({
+            kind: 'missing_asset',
+            projectPath: p.overviewPath,
+            project: p.project,
+            moduleName: cleanMod
+          });
+          continue;
+        }
+        const hasExecutedLog = p.projectKind === 'initiative'
+          && p.status !== '筹备中'
+          && p.subNotes.some(n => n.type === 'log' || n.type === 'case');
+        const assetContent = typeof asset.file?.content === 'string' ? asset.file.content : '';
+        if (hasExecutedLog && assetContent) {
+          const matched = assetContent.includes(p.project) || p.subNotes.some(n => assetContent.includes(n.basename));
+          if (!matched) {
+            moduleSyncIssues.push({
+              kind: 'missing_back_record',
+              projectPath: p.overviewPath,
+              project: p.project,
+              assetPath: asset.overviewPath,
+              assetName: asset.project
+            });
+          }
+        }
+      }
+    }
+
+    pendingMarkers.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path, 'zh-CN'));
+    const pendingMarkerTotal = pendingMarkers.reduce((acc, item) => acc + item.count, 0);
+
+    return {
+      summary: {
+        emptyOrRootStray: emptyOrRootStray.length,
+        brokenLinks: brokenLinks.length,
+        unlinkedAttachments: unlinkedAttachments.reduce((acc, u) => acc + u.attachments.length, 0),
+        pendingMarkerFiles: pendingMarkers.length,
+        pendingMarkerTotal,
+        moduleSyncIssues: moduleSyncIssues.length
+      },
+      emptyOrRootStray,
+      brokenLinks,
+      unlinkedAttachments,
+      pendingMarkers,
+      moduleSyncIssues
+    };
   }
 
   async function openVaultFile(ctx, file) {
@@ -5483,6 +5775,7 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     collectDepartmentProjects,
     collectDepartmentRecentNotes,
     buildConventionsMarkdown,
+    buildLocalRulesMarkdown,
     buildAgentsMd,
     buildClaudeMd,
     buildGeminiMd,
@@ -5492,6 +5785,7 @@ ${summary ? '> ' + summary.replace(/[\r\n]/g, ' ').trim() + '\n\n' : ''}## 正�
     buildKnowledgeNoteMarkdown,
     appendBacklinkToOverview,
     appendAttachmentsToOverview,
+    auditWikiHealth,
     ensureVaultFolder,
     writeVaultFile,
     findOverviewFile,
@@ -5578,6 +5872,7 @@ function createWikiScaffoldService(plugin) {
       }
     }
     await ensureFile('_wiki/CONVENTIONS.md', core.buildConventionsMarkdown(), created, skipped);
+    await ensureFile('_wiki/LOCAL_RULES.md', core.buildLocalRulesMarkdown(), created, skipped);
     await ensureFile('_wiki/log.md', core.buildInitialLogMarkdown(), created, skipped);
     await ensureFile('AGENTS.md', core.buildAgentsMd(), created, skipped);
     await ensureFile('CLAUDE.md', core.buildClaudeMd(), created, skipped);
@@ -5603,6 +5898,10 @@ function createWikiScaffoldService(plugin) {
     for (const [p, text] of targets) {
       await writeOrOverwriteFile(p, text);
       updated.push(p);
+    }
+    if (!(await plugin.app.vault.adapter.exists('_wiki/LOCAL_RULES.md'))) {
+      await writeOrOverwriteFile('_wiki/LOCAL_RULES.md', core.buildLocalRulesMarkdown());
+      updated.push('_wiki/LOCAL_RULES.md');
     }
     if (!(await plugin.app.vault.adapter.exists('_wiki/log.md'))) {
       await writeOrOverwriteFile('_wiki/log.md', core.buildInitialLogMarkdown());
@@ -5683,8 +5982,9 @@ function createWikiScaffoldService(plugin) {
       throw new Error('请填写有效的部门目录和项目名称。');
     }
     const projectDir = re.normalizePath(`${deptClean}/${projClean}`);
-    const overviewPath = re.normalizePath(`${projectDir}/_项目总览.md`);
-    if (await plugin.app.vault.adapter.exists(overviewPath)) {
+    const overviewPath = re.normalizePath(`${projectDir}/${projClean}.md`);
+    const legacyPath = re.normalizePath(`${projectDir}/_项目总览.md`);
+    if (await plugin.app.vault.adapter.exists(overviewPath) || await plugin.app.vault.adapter.exists(legacyPath)) {
       throw new Error(`项目总览页已存在：${overviewPath}`);
     }
     await ensureFolder(projectDir);
@@ -5900,7 +6200,7 @@ function createWikiScaffoldService(plugin) {
         setTimeout(() => t.inputEl?.focus?.(), 0);
       });
       new re.Setting(this.contentEl).setName('一句话摘要').addText(t => t.onChange(v => { state.summary = v; }));
-      new re.Setting(this.contentEl).setName('自动在 _项目总览.md 追加双链').addToggle(tg => tg.setValue(true).onChange(v => { state.linkToOverview = v; }));
+      new re.Setting(this.contentEl).setName('自动在项目总览页追加双链').addToggle(tg => tg.setValue(true).onChange(v => { state.linkToOverview = v; }));
       new re.Setting(this.contentEl).addButton(btn => btn.setButtonText('创建知识页').setCta().onClick(async () => {
         try {
           btn.setDisabled(true);
@@ -5916,13 +6216,147 @@ function createWikiScaffoldService(plugin) {
     onClose() { this.contentEl.empty(); }
   }
 
+  async function readFileContent(file) {
+    try {
+      if (typeof plugin.app.vault.cachedRead === 'function') return await plugin.app.vault.cachedRead(file);
+      if (typeof plugin.app.vault.read === 'function') return await plugin.app.vault.read(file);
+      if (typeof plugin.app.vault.adapter?.read === 'function') return await plugin.app.vault.adapter.read(file.path);
+    } catch {}
+    return undefined;
+  }
+
+  async function runWikiHealthAudit() {
+    const rawFiles = plugin.app.vault.getFiles?.() || plugin.app.vault.getMarkdownFiles?.() || [];
+    const enriched = await Promise.all(rawFiles.map(async (f) => {
+      const cache = plugin.app.metadataCache?.getFileCache?.(f) || f?.cache;
+      const isMd = f?.extension === 'md' || String(f?.path || '').toLowerCase().endsWith('.md');
+      const content = (isMd && !core.isExcludedPath(f.path)) ? await readFileContent(f) : undefined;
+      return {
+        ...f,
+        fileRef: f,
+        frontmatter: cache?.frontmatter || f?.frontmatter,
+        links: cache?.links || f?.links || [],
+        content
+      };
+    }));
+    return core.auditWikiHealth(enriched);
+  }
+
+  function formatHealthReportMarkdown(report) {
+    const s = report.summary;
+    const lines = [
+      '# 知识库健康体检摘要',
+      `- 空文件/游离文件：${s.emptyOrRootStray} | 断链：${s.brokenLinks} | 未挂链附件：${s.unlinkedAttachments} | 待核验：${s.pendingMarkerTotal} 处（${s.pendingMarkerFiles} 篇） | 模块沉淀异常：${s.moduleSyncIssues}`,
+      ''
+    ];
+    const addSec = (title, items, fmt) => {
+      if (!items.length) return;
+      lines.push(`## ${title}`);
+      for (const it of items) lines.push(`- ${fmt(it)}`);
+      lines.push('');
+    };
+    addSec('空文件与根目录游离文件', report.emptyOrRootStray, x => `\`${x.path}\`（${x.reason}）`);
+    addSec('断链', report.brokenLinks, x => `\`${x.path}\` → \`[[${x.link}]]\``);
+    addSec('未挂链附件', report.unlinkedAttachments, x => `\`${x.overviewPath}\`：${x.attachments.join('、')}`);
+    addSec('模块双向沉淀异常', report.moduleSyncIssues, x =>
+      x.kind === 'missing_asset'
+        ? `\`${x.projectPath}\` 引用了不存在的模块 \`${x.moduleName}\``
+        : `\`${x.project}\` 尚未写入模块 \`${x.assetName}\`（\`${x.assetPath}\`）历次应用记录表`
+    );
+    addSec('待核验 / 待补录汇总', report.pendingMarkers, x => `\`${x.path}\`（${x.count} 处）${x.samples[0] ? `：${x.samples[0]}` : ''}`);
+    return lines.join('\n');
+  }
+
+  class WikiHealthModal extends re.Modal {
+    async onOpen() {
+      this.modalEl?.classList?.add('sd-modal');
+      this.titleEl.setText('知识库健康体检');
+      this.contentEl.createDiv({ cls: 'sd-empty-inline', text: '正在扫描知识库…' });
+      try {
+        const report = await runWikiHealthAudit();
+        this.contentEl.empty();
+        const s = report.summary;
+        const bar = this.contentEl.createDiv({ cls: 'sd-health-summary' });
+        for (const [label, val, warn] of [
+          ['空/游离', s.emptyOrRootStray, s.emptyOrRootStray > 0],
+          ['断链', s.brokenLinks, s.brokenLinks > 0],
+          ['未挂链附件', s.unlinkedAttachments, s.unlinkedAttachments > 0],
+          ['模块异常', s.moduleSyncIssues, s.moduleSyncIssues > 0],
+          ['待核验', s.pendingMarkerTotal, false]
+        ]) {
+          const chip = bar.createDiv({ cls: `sd-health-chip${warn ? ' is-warn' : ''}` });
+          chip.createSpan({ cls: 'sd-health-chip-label', text: label });
+          chip.createSpan({ cls: 'sd-health-chip-val', text: String(val) });
+        }
+
+        const copyBtn = bar.createEl('button', {
+          cls: 'sd-btn-ghost',
+          text: '复制体检摘要',
+          attr: { type: 'button' }
+        });
+        copyBtn.addEventListener('click', async () => {
+          const md = formatHealthReportMarkdown(report);
+          try {
+            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) await navigator.clipboard.writeText(md);
+            else require('electron')?.clipboard?.writeText?.(md);
+            new re.Notice('已复制知识库体检摘要。');
+          } catch {
+            new re.Notice('复制失败，请检查剪贴板权限。');
+          }
+        });
+
+        const openPath = (targetPath) => {
+          const f = plugin.app.vault.getAbstractFileByPath?.(targetPath);
+          if (f) {
+            this.close();
+            core.openVaultFile({ app: plugin.app }, f);
+          }
+        };
+
+        const renderSection = (title, items, formatMeta, getPath) => {
+          const sec = this.contentEl.createDiv({ cls: 'sd-health-section' });
+          const head = sec.createDiv({ cls: 'sd-health-sec-head' });
+          head.createSpan({ text: title });
+          head.createSpan({ cls: 'sd-badge-count', text: String(items.length) });
+          if (!items.length) {
+            sec.createDiv({ cls: 'sd-health-ok', text: '全部正常' });
+            return;
+          }
+          const list = sec.createDiv({ cls: 'sd-health-list' });
+          for (const item of items) {
+            const targetPath = getPath(item);
+            const row = list.createDiv({ cls: 'sd-health-row', attr: { role: 'button', tabindex: '0', title: targetPath } });
+            row.createSpan({ cls: 'sd-health-row-path', text: targetPath });
+            row.createSpan({ cls: 'sd-health-row-meta', text: formatMeta(item) });
+            core.bindClickableRow(row, () => openPath(targetPath));
+          }
+        };
+
+        renderSection('空文件与根目录游离文件', report.emptyOrRootStray, x => x.reason, x => x.path);
+        renderSection('断链 [[wikilink]]', report.brokenLinks, x => `→ [[${x.link}]]`, x => x.path);
+        renderSection('未挂链附件', report.unlinkedAttachments, x => x.attachments.join('、'), x => x.overviewPath);
+        renderSection('模块双向沉淀异常', report.moduleSyncIssues, x =>
+          x.kind === 'missing_asset' ? `引用了不存在的模块「${x.moduleName}」` : `未写入「${x.assetName}」应用记录表`,
+          x => x.kind === 'missing_back_record' ? x.assetPath : x.projectPath
+        );
+        renderSection(`待核验 / 待补录汇总（共 ${s.pendingMarkerTotal} 处）`, report.pendingMarkers, x => `${x.count} 处${x.samples[0] ? ` · ${x.samples[0]}` : ''}`, x => x.path);
+      } catch (error) {
+        this.contentEl.empty();
+        this.contentEl.createDiv({ cls: 'sd-error-inline', text: `体检失败：${error.message}` });
+      }
+    }
+    onClose() { this.contentEl.empty(); }
+  }
+
   return {
     initWikiContract,
     upgradeWikiContract,
     rebuildWikiIndex,
+    runWikiHealthAudit,
     createDepartmentWithDashboard,
     createProject,
     createKnowledgeNote,
+    openHealthModal: () => new WikiHealthModal(plugin.app).open(),
     openDepartmentModal: () => new DepartmentModal(plugin.app).open(),
     openProjectModal: (defaultDept = '') => new ProjectModal(plugin.app, defaultDept).open(),
     openKnowledgeNoteModal: (defaultDept = '', defaultProjectFolder = '') =>
@@ -5949,7 +6383,7 @@ function createWikiScaffoldService(plugin) {
         name: '同步/升级知识库契约（AGENTS / CONVENTIONS / index）',
         callback: async () => {
           const res = await scaffold.upgradeWikiContract();
-          new re.Notice(`知识库契约已同步升级（${res.updated.length} 项），并保留原有审批日志。`, 6000);
+          new re.Notice(`知识库契约已同步升级（${res.updated.length} 项），并保留 LOCAL_RULES 与审批日志。`, 6000);
         }
       });
       this.addCommand({
@@ -5959,6 +6393,11 @@ function createWikiScaffoldService(plugin) {
           await scaffold.rebuildWikiIndex();
           new re.Notice('已重建 _wiki/index.md 全局总目录。', 4000);
         }
+      });
+      this.addCommand({
+        id: 'audit-wiki-health',
+        name: '知识库一键体检（断链 / 附件 / 待核验 / 模块回填）',
+        callback: () => scaffold.openHealthModal()
       });
       this.addCommand({
         id: 'new-department',
@@ -6773,9 +7212,10 @@ function createWikiApprovalCore() {
     if (a.length === 1 && a[0] === '' && b.length > 0) {
       return b.map((line, i) => ({ kind: 'insert', leftNum: null, rightNum: i + 1, leftText: '', rightText: line }));
     }
-    // LCS DP for clean line diff (cap at 1200 lines per side to stay fast)
-    const n = Math.min(a.length, 1200);
-    const m = Math.min(b.length, 1200);
+    // LCS DP for clean line diff (cap at 2000 lines per side to stay fast)
+    const maxLines = 2000;
+    const n = Math.min(a.length, maxLines);
+    const m = Math.min(b.length, maxLines);
     const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
     for (let i = n - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {
@@ -6799,6 +7239,13 @@ function createWikiApprovalCore() {
     }
     while (i < n) { rows.push({ kind: 'delete', leftNum: i + 1, rightNum: null, leftText: a[i], rightText: '' }); i++; }
     while (j < m) { rows.push({ kind: 'insert', leftNum: null, rightNum: j + 1, leftText: '', rightText: b[j] }); j++; }
+    if (a.length > maxLines || b.length > maxLines) {
+      rows.push({
+        kind: 'truncated',
+        omittedLeft: Math.max(0, a.length - maxLines),
+        omittedRight: Math.max(0, b.length - maxLines)
+      });
+    }
     return rows;
   }
 
@@ -6855,14 +7302,16 @@ function createWikiApprovalCore() {
   function foldDiffRows(rows, contextLines = 3) {
     const list = Array.isArray(rows) ? rows : [];
     const ctx = Math.max(0, Number(contextLines) || 0);
-    if (!list.length || !list.some(r => r?.kind === 'insert' || r?.kind === 'delete')) {
+    if (!list.length || !list.some(r => r?.kind === 'insert' || r?.kind === 'delete' || r?.kind === 'truncated')) {
       return list;
     }
     if (list.length <= ctx * 2 + 2) return list;
 
     const visible = new Array(list.length).fill(false);
     for (let i = 0; i < list.length; i++) {
-      if (list[i]?.kind !== 'equal') {
+      if (list[i]?.kind === 'truncated') {
+        visible[i] = true;
+      } else if (list[i]?.kind !== 'equal') {
         const from = Math.max(0, i - ctx);
         const to = Math.min(list.length - 1, i + ctx);
         for (let k = from; k <= to; k++) visible[k] = true;
@@ -6902,6 +7351,9 @@ function createWikiApprovalCore() {
       if (!r) { i++; continue; }
       if (r.kind === 'fold') {
         paired.push({ kind: 'fold', count: r.count, rows: r.rows });
+        i++;
+      } else if (r.kind === 'truncated') {
+        paired.push({ kind: 'truncated', omittedLeft: r.omittedLeft, omittedRight: r.omittedRight });
         i++;
       } else if (r.kind === 'equal') {
         paired.push({
@@ -7127,7 +7579,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       copyPromptBtn.addEventListener('click', async () => {
         const prompt = approvalCore.buildProcessInboxPrompt();
         await copyText(prompt);
-        showNotice('已复制口令，直接粘贴到 Claudian 发送即可生成提案。');
+        showNotice('已复制口令，直接粘贴到 AI 助手 / Claudian 发送即可生成提案。');
       });
 
       const rebuildBtn = topActions.createEl('button', {
@@ -7145,6 +7597,19 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           }
         } catch (error) {
           showNotice(`重建总目录失败：${error.message}`, 7000);
+        }
+      });
+
+      const healthBtn = topActions.createEl('button', {
+        cls: 'sd-btn-ghost',
+        text: '知识库体检',
+        attr: { type: 'button', title: '零 Token 扫描断链、游离空文件、未挂链附件与待核验清单' }
+      });
+      healthBtn.addEventListener('click', () => {
+        if (ctx?.plugin?.wikiScaffold?.openHealthModal) {
+          ctx.plugin.wikiScaffold.openHealthModal();
+        } else {
+          showNotice('知识库体检服务尚未就绪。');
         }
       });
 
@@ -7177,7 +7642,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       qSecHead.createSpan({ text: '待审批提案' });
       qSecHead.createSpan({ cls: 'sd-badge-count', text: String(proposals.length) });
       if (!proposals.length) {
-        leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 Claudian「处理新信息」。' });
+        leftPane.createDiv({ cls: 'sd-empty-inline', text: '暂无待审批 JSON 提案。往 _收件箱/ 放入文字素材后让 AI 助手 / Claudian「处理新信息」。' });
       } else {
         if (!st.selectedPath || !proposals.some(p => p.filePath === st.selectedPath)) {
           st.selectedPath = proposals[0].filePath;
@@ -7186,6 +7651,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         const selectProposalAt = async (idx, restoreFocus = false) => {
           const target = proposals[idx];
           if (!target) return;
+          delete root.dataset.sdDirty;
           st.selectedPath = target.filePath;
           st.forceOverwrite = false;
           containerEl.empty();
@@ -7270,6 +7736,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         text: `来源：${selected.source_file || '未指定'} · 修订 v${selected.revision} · 状态：${selected.status === 'needs_rewrite' ? '待重编' : '待审批'}`
       });
 
+      const markDirty = () => { root.dataset.sdDirty = 'true'; };
       const resolvedActions = [];
       for (const act of selected.actions) {
         let diskContent = null;
@@ -7280,8 +7747,11 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         } catch {}
 
         let finalContent = act.proposed_content;
+        let patchWarnings = [];
         if (finalContent == null && act.operation === 'UPDATE' && Array.isArray(act.edits) && diskContent !== null) {
-          finalContent = approvalCore.applyPatchEdits(diskContent, act.edits).content;
+          const patched = approvalCore.applyPatchEdits(diskContent, act.edits);
+          finalContent = patched.content;
+          patchWarnings = Array.isArray(patched.warnings) ? patched.warnings : [];
         }
         if (finalContent == null) finalContent = '';
         act.proposed_content = finalContent;
@@ -7311,7 +7781,10 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           type: 'text',
           value: act.target_path
         });
-        pathInput.addEventListener('input', () => { act.target_path = pathInput.value.trim(); });
+        pathInput.addEventListener('input', () => {
+          act.target_path = pathInput.value.trim();
+          markDirty();
+        });
 
         const statsEl = actHead.createSpan({ cls: 'sd-diff-stats' });
         statsEl.createSpan({ cls: 'sd-diff-stat-add', text: `+${diffStats.added}` });
@@ -7358,6 +7831,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         });
 
         if (act.ai_summary) actCard.createDiv({ cls: 'sd-approval-act-summary', text: act.ai_summary });
+        if (patchWarnings.length) {
+          actCard.createDiv({ cls: 'sd-approval-conflict-banner', text: `⚠ 补丁回退警告：${patchWarnings.join('；')}` });
+        }
         if (act.conflict_warning) {
           actCard.createDiv({ cls: 'sd-approval-conflict-banner', text: `⚠ 冲突预警：${act.conflict_warning}` });
         }
@@ -7377,6 +7853,14 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           rowEl.createSpan({
             cls: 'sd-diff-text',
             text: r.kind === 'delete' ? r.leftText : r.rightText
+          });
+        };
+
+        const renderTruncatedRow = (table, r) => {
+          const extra = Math.max(Number(r.omittedLeft || 0), Number(r.omittedRight || 0));
+          table.createDiv({
+            cls: 'sd-diff-truncated',
+            text: `⚠ 文件超过 2000 行，已省略尾部约 ${extra} 行差异；请切至「编辑」模式核对全文。`
           });
         };
 
@@ -7401,7 +7885,10 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           if (mode === 'edit') {
             const ta = contentArea.createEl('textarea', { cls: 'sd-input sd-approval-textarea', value: act.proposed_content });
             ta.value = act.proposed_content;
-            ta.addEventListener('input', () => { act.proposed_content = ta.value; });
+            ta.addEventListener('input', () => {
+              act.proposed_content = ta.value;
+              markDirty();
+            });
             return;
           }
           const isSplit = mode === 'split';
@@ -7414,7 +7901,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           const iterRows = isSplit ? approvalCore.pairDiffRows(displayRows) : displayRows;
 
           iterRows.forEach((r, hunkIdx) => {
-            if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
+            if (r.kind === 'truncated') {
+              renderTruncatedRow(table, r);
+            } else if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
               const foldBtn = table.createEl('button', {
                 cls: 'sd-diff-fold-row',
                 text: `··· 展开省略的 ${r.count} 行 ···`,
@@ -7468,6 +7957,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         cls: 'sd-input sd-approval-feedback',
         placeholder: '填写打回批注意见（Cmd/Ctrl + Enter 提交，例如：请拆成两篇、补充供应商风险）…'
       });
+      feedbackInput.addEventListener('input', () => {
+        if (feedbackInput.value.trim()) markDirty();
+      });
       const rewriteActions = rewriteDrawer.createDiv({ cls: 'sd-approval-rewrite-actions' });
       const cancelRewriteBtn = rewriteActions.createEl('button', {
         cls: 'sd-btn-ghost',
@@ -7511,7 +8003,21 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         attr: { type: 'button' }
       });
 
+      let isSubmitting = false;
+      const setDecisionBusy = (busy) => {
+        isSubmitting = busy;
+        approveBtn.disabled = busy;
+        rewriteBtn.disabled = busy;
+        submitRewriteBtn.disabled = busy;
+        rejectBtn.disabled = busy;
+      };
+
       approveBtn.addEventListener('click', async () => {
+        if (isSubmitting) return;
+        setDecisionBusy(true);
+        const applied = [];
+        const skipped = [];
+        let currentTarget = '';
         try {
           const enabledItems = resolvedActions.filter(x => x.act.enabled);
           for (const item of enabledItems) {
@@ -7527,10 +8033,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             }
           }
 
-          const applied = [];
-          const skipped = [];
           for (const { act } of resolvedActions) {
             if (!act.enabled) { skipped.push(act); continue; }
+            currentTarget = act.target_path;
             const writtenFile = await contractCore.writeVaultFile(vault, act.target_path, act.proposed_content, re.normalizePath);
             if (act.operation === 'CREATE') {
               const overviewFile = contractCore.findOverviewFile(ctx.app, act.target_path, true, re.normalizePath);
@@ -7544,6 +8049,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
             applied.push(act);
           }
 
+          currentTarget = '';
           const archivedTo = await moveToArchive(contractCore, vault, selected.source_file, false);
           const logPath = '_wiki/log.md';
           const prevLog = (await vault.adapter.exists(logPath))
@@ -7561,21 +8067,33 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           try { await ctx?.plugin?.wikiScaffold?.rebuildWikiIndex?.(); } catch {}
 
           showNotice(`入库完成：执行 ${applied.length} 个动作，已归档原素材并清理提案。`);
+          delete root.dataset.sdDirty;
           st.selectedPath = '';
           st.forceOverwrite = false;
           containerEl.empty();
           cardDef.render(ctx, card, containerEl);
         } catch (error) {
-          showNotice(`审批入库失败：${error.message}`, 9000);
+          if (applied.length > 0) {
+            showNotice(
+              `入库中断：已写入 ${applied.length} 个（${applied.map(a => a.target_path).join('、')}），${currentTarget ? `写入「${currentTarget}」` : '后续收尾'}失败：${error.message}；提案 JSON 已保留。`,
+              10000
+            );
+          } else {
+            showNotice(`审批入库失败：${error.message}`, 9000);
+          }
+        } finally {
+          setDecisionBusy(false);
         }
       });
 
       const submitRewrite = async () => {
+        if (isSubmitting) return;
         const fb = feedbackInput.value.trim();
         if (!fb) {
           showNotice('请先填写打回修改意见。');
           return;
         }
+        setDecisionBusy(true);
         try {
           const nextJson = {
             ...selected,
@@ -7586,11 +8104,14 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           delete nextJson.filePath;
           await vault.adapter.write(selected.filePath, JSON.stringify(nextJson, null, 2));
           await copyText(approvalCore.buildRewritePrompt(selected, fb));
-          showNotice('已写回批注并复制「按批注重编」口令，可直接发给 Claudian。');
+          showNotice('已写回批注并复制「按批注重编」口令，可直接发给 AI 助手 / Claudian。');
+          delete root.dataset.sdDirty;
           containerEl.empty();
           cardDef.render(ctx, card, containerEl);
         } catch (error) {
           showNotice(`写回重编状态失败：${error.message}`);
+        } finally {
+          setDecisionBusy(false);
         }
       };
 
@@ -7611,6 +8132,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       });
 
       rejectBtn.addEventListener('click', async () => {
+        if (isSubmitting) return;
+        setDecisionBusy(true);
         try {
           const archivedTo = rejectArchCb.checked ? await moveToArchive(contractCore, vault, selected.source_file, true) : '';
           const logPath = '_wiki/log.md';
@@ -7626,11 +8149,14 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           await contractCore.writeVaultFile(vault, logPath, nextLog, re.normalizePath);
           await vault.adapter.remove(selected.filePath);
           showNotice('已拒绝并删除提案。');
+          delete root.dataset.sdDirty;
           st.selectedPath = '';
           containerEl.empty();
           cardDef.render(ctx, card, containerEl);
         } catch (error) {
           showNotice(`拒绝提案失败：${error.message}`);
+        } finally {
+          setDecisionBusy(false);
         }
       });
     },
@@ -7656,7 +8182,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
     summitRegisterCard(cardDef, {
       kindLabel: '知识入库审批',
       templateLabel: '知识入库审批',
-      description: '可视化审阅 Claudian 生成的待入库提案 Diff、冲突预警与一键入库'
+      description: '可视化审阅 AI 生成的待入库提案 Diff、冲突预警与一键入库'
     });
   }
 })();
@@ -7712,7 +8238,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       route: 'wiki',
       icon: 'book-open-check',
       title: '知识库契约与快捷脚手架',
-      desc: '检查 CONVENTIONS.md / CLAUDE.md 状态，一键新建部门仪表盘、项目与规范知识页'
+      desc: '检查 AGENTS.md / CONVENTIONS.md / LOCAL_RULES.md 状态，一键升级契约、新建项目与体检'
     }, (r) => this.navigate(r));
 
     const head = container.querySelector('.hearth-settings-index-head');
@@ -7916,25 +8442,31 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       tab,
       container,
       '知识库契约与快捷脚手架',
-      '以 Vault 内 Markdown + YAML 为单一真源，驱动部门仪表盘与 Claudian / LLM 协作。'
+      '以 Vault 内 Markdown + YAML 为单一真源，驱动部门仪表盘与多模型（Claude / Gemini / Codex）协作。'
     );
     const adapter = tab.app?.vault?.adapter;
     const statusBox = body.createDiv({ cls: 'sd-settings-card' });
-    const convExists = adapter ? await adapter.exists('_wiki/CONVENTIONS.md') : false;
-    const claudeExists = adapter ? await adapter.exists('CLAUDE.md') : false;
+    const statusChecks = [
+      'AGENTS.md',
+      '_wiki/CONVENTIONS.md',
+      '_wiki/LOCAL_RULES.md',
+      '_wiki/index.md',
+      'CLAUDE.md',
+      'GEMINI.md'
+    ];
+    const results = await Promise.all(statusChecks.map(async (p) => [p, adapter ? await adapter.exists(p) : false]));
 
     const appendWikiStatusRow = (label, ready) => {
       const row = statusBox.createDiv({ cls: 'sd-wiki-status-row' });
       row.createSpan({ cls: 'sd-wiki-status-name', text: `${label}：` });
       row.createSpan({ cls: `sd-status-chip ${ready ? 'is-ok' : 'is-idle'}`, text: ready ? '已就绪' : '未初始化' });
     };
-    appendWikiStatusRow('_wiki/CONVENTIONS.md', convExists);
-    appendWikiStatusRow('CLAUDE.md', claudeExists);
+    for (const [label, ready] of results) appendWikiStatusRow(label, ready);
 
     const scaffold = tab.plugin?.wikiScaffold;
     new re.Setting(body)
       .setName('初始化知识库契约')
-      .setDesc('创建 _wiki/CONVENTIONS.md、CLAUDE.md、工作日志/ 与 _收件箱/（已存在文件严格跳过不覆盖）。')
+      .setDesc('创建 AGENTS.md、_wiki/CONVENTIONS.md、_wiki/LOCAL_RULES.md 等入口与系统目录（已存在文件严格跳过不覆盖）。')
       .addButton((btn) => btn
         .setButtonText('初始化知识库契约')
         .setCta()
@@ -7947,6 +8479,29 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         }));
 
     new re.Setting(body)
+      .setName('同步/升级知识库契约与总目录')
+      .setDesc('刷新系统契约文件与 _wiki/index.md，严格保留 _wiki/LOCAL_RULES.md 与 _wiki/log.md。')
+      .addButton((btn) => btn
+        .setButtonText('同步/升级契约')
+        .onClick(async () => {
+          const res = await scaffold?.upgradeWikiContract?.();
+          if (res) {
+            new re.Notice(`契约已升级（${res.updated.length} 项），LOCAL_RULES 与审批日志已保留。`);
+            renderWikiPage(tab, container);
+          }
+        }))
+      .addButton((btn) => btn
+        .setButtonText('重建全局总目录')
+        .onClick(async () => {
+          await scaffold?.rebuildWikiIndex?.();
+          new re.Notice('已重建 _wiki/index.md 全局总目录。');
+          renderWikiPage(tab, container);
+        }))
+      .addButton((btn) => btn
+        .setButtonText('知识库一键体检')
+        .onClick(() => scaffold?.openHealthModal?.()));
+
+    new re.Setting(body)
       .setName('新建部门与仪表盘')
       .setDesc('创建部门根目录并自动添加「部门项目 + 部门最近更新」专属仪表盘。')
       .addButton((btn) => btn
@@ -7955,7 +8510,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
 
     new re.Setting(body)
       .setName('新建项目（含总览页）')
-      .setDesc('在部门下创建项目目录及标准 _项目总览.md（type: project_overview）。')
+      .setDesc('在部门下创建项目目录及同名项目总览页 <项目>.md（type: project_overview）。')
       .addButton((btn) => btn
         .setButtonText('新建项目')
         .onClick(() => scaffold?.openProjectModal?.()));
