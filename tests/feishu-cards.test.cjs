@@ -146,7 +146,7 @@ test('feishu-calendar renders auth CTA when unauthorized and renders events with
               summary: '超长主题且无外部链接的本地日程安排用于测试悬停与不可点击态',
               start_time: { date: '2026-12-02' },
               end_time: { date: '2026-12-02' },
-              self_attendee_status: 'accept'
+              self_attendee_status: 'tentative'
             }
           ])
         },
@@ -159,15 +159,21 @@ test('feishu-calendar renders auth CTA when unauthorized and renders events with
   await def.render(ctx, { kind: 'feishu-calendar', feishuCalendar: { view: 'today' } }, container, { registerDomEvent() {} });
   assert.match(container.textContent, /未连接飞书|授权/);
 
-  // Authorized render
+  // Authorized render: single-row left-title right-time, zero RSVP badges, no duplicate day header
   authorized = true;
   container.empty();
   await def.render(ctx, { kind: 'feishu-calendar', feishuCalendar: { view: 'today' } }, container, { registerDomEvent() {} });
   assert.match(container.textContent, /产品周会/);
-  assert.match(container.textContent, /已接受/);
-  assert.match(container.textContent, /已拒绝/);
+  assert.match(container.textContent, /10:00-11:00/);
+  assert.doesNotMatch(container.textContent, /已接受|未回复|待定/);
+  assert.equal(container.querySelectorAll('.sd-rsvp-badge').length, 0);
+  assert.equal(container.querySelector('.sd-cal-day-header'), null, 'today view should not repeat day header');
   const declinedRow = container.querySelector('.sd-cal-declined');
   assert.ok(declinedRow, 'declined event should have .sd-cal-declined');
+  assert.equal(declinedRow.querySelector('.sd-cal-summary')?.textContent, '已拒绝同步会');
+  assert.equal(declinedRow.textContent, '已拒绝同步会全天↗');
+  const tentativeRow = container.querySelector('.sd-cal-tentative');
+  assert.ok(tentativeRow, 'tentative event should have .sd-cal-tentative');
 
   // Click opens meeting_url directly without modal; events without targetUrl are not marked clickable
   const meetingEvent = [...container.querySelectorAll('.sd-cal-event')].find(el => el.textContent.includes('产品周会'));
@@ -177,6 +183,15 @@ test('feishu-calendar renders auth CTA when unauthorized and renders events with
   assert.equal(staticEvent.querySelector('.sd-cal-summary')?.getAttribute('title'), '超长主题且无外部链接的本地日程安排用于测试悬停与不可点击态');
   meetingEvent.click();
   assert.deepEqual(openedUrls, ['https://vc.feishu.cn/j/12345']);
+
+  // Date stepper: next day then click date button resets to today
+  const nextDayBtn = container.querySelector('.sd-cal-stepper button[title="后一天"]');
+  assert.ok(nextDayBtn);
+  nextDayBtn.click();
+  const dateBtnAfterNext = container.querySelector('.sd-cal-date-btn');
+  assert.doesNotMatch(dateBtnAfterNext.textContent, /今天/);
+  dateBtnAfterNext.click();
+  assert.match(container.querySelector('.sd-cal-date-btn').textContent, /今天/);
 
   // renderEditor(containerEl, editorModal) argument order check
   const editorEl = document.body.createDiv();

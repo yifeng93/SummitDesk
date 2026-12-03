@@ -89,18 +89,7 @@ function ensureSummitFeishuServices(plugin) {
     if (bounds.isAllDay) return '全天';
     const s = new Date(bounds.startMs);
     const e = new Date(bounds.endMs);
-    return `${pad2(s.getHours())}:${pad2(s.getMinutes())} - ${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
-  }
-
-  function rsvpMeta(status) {
-    switch (status) {
-      case 'accept': return { label: '已接受', cls: 'sd-rsvp-accept' };
-      case 'tentative': return { label: '待定', cls: 'sd-rsvp-tentative' };
-      case 'decline': return { label: '已拒绝', cls: 'sd-rsvp-decline' };
-      case 'needs_action':
-      default:
-        return { label: '未回复', cls: 'sd-rsvp-pending' };
-    }
+    return `${pad2(s.getHours())}:${pad2(s.getMinutes())}-${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
   }
 
   const stateByCard = new WeakMap();
@@ -158,11 +147,11 @@ function ensureSummitFeishuServices(plugin) {
       }
 
       const st = getCardState(card);
-      const header = root.createDiv({ cls: 'sd-card-toolbar' });
+      const header = root.createDiv({ cls: 'sd-card-toolbar sd-cal-toolbar' });
       const seg = header.createDiv({ cls: 'sd-seg-group' });
       const todayTab = seg.createEl('button', {
         cls: `sd-seg-btn${st.view === 'today' ? ' is-active' : ''}`,
-        text: '今日日程',
+        text: '今日',
         attr: { type: 'button' }
       });
       const weekTab = seg.createEl('button', {
@@ -178,21 +167,31 @@ function ensureSummitFeishuServices(plugin) {
       const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
       const endSec = Math.floor(endDate.getTime() / 1000);
 
-      const nav = header.createDiv({ cls: 'sd-cal-nav' });
+      const syncBox = header.createDiv({ cls: 'sd-cal-sync' });
+      const syncLabel = syncBox.createSpan({ cls: 'sd-sync-time' });
+      const refreshBtn = syncBox.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
+
       if (st.view === 'today') {
-        const prevBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
-        const curBtn = nav.createEl('button', { cls: 'sd-btn-ghost', text: '今天', attr: { type: 'button' } });
-        const nextBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '›', attr: { type: 'button', title: '后一天' } });
-        prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
-        curBtn.addEventListener('click', () => { st.dayOffset = 0; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
-        nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
-        nav.createSpan({
-          cls: 'sd-cal-date-label',
-          text: `${formatDayKey(baseDate)}${st.dayOffset === 0 ? ' 今天' : ''}`
+        const stepper = root.createDiv({ cls: 'sd-cal-stepper' });
+        const prevBtn = stepper.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
+        const dateBtnText = st.dayOffset === 0
+          ? `${pad2(baseDate.getMonth() + 1)}-${pad2(baseDate.getDate())} 今天`
+          : formatDayKey(baseDate);
+        const dateBtn = stepper.createEl('button', {
+          cls: `sd-cal-date-btn${st.dayOffset === 0 ? ' is-today' : ''}`,
+          text: dateBtnText,
+          attr: { type: 'button', title: '点击回到今天' }
         });
+        const nextBtn = stepper.createEl('button', { cls: 'sd-icon-btn', text: '›', attr: { type: 'button', title: '后一天' } });
+        prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        dateBtn.addEventListener('click', () => {
+          if (st.dayOffset === 0) return;
+          st.dayOffset = 0;
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        });
+        nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
       }
-      const syncLabel = nav.createSpan({ cls: 'sd-sync-time' });
-      const refreshBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
 
       todayTab.addEventListener('click', () => {
         st.view = 'today';
@@ -242,31 +241,30 @@ function ensureSummitFeishuServices(plugin) {
         const nowMs = Date.now();
         const renderRow = (parent, { ev, bounds }) => {
           const isDeclined = ev.self_attendee_status === 'decline';
+          const isTentative = ev.self_attendee_status === 'tentative';
           const isNow = !bounds.isAllDay && nowMs >= bounds.startMs && nowMs <= bounds.endMs;
           const isSoon = !bounds.isAllDay && !isNow && bounds.startMs > nowMs && bounds.startMs - nowMs <= 30 * 60 * 1000;
           const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
           const rowCls = ['sd-cal-event'];
           if (isDeclined) rowCls.push('sd-cal-declined');
+          else if (isTentative) rowCls.push('sd-cal-tentative');
           if (isNow) rowCls.push('sd-cal-now');
           else if (isSoon) rowCls.push('sd-cal-soon');
           if (targetUrl) rowCls.push('is-clickable');
 
+          const summaryText = ev.summary || '（无主题日程）';
+          const timeText = formatTimeRange(bounds);
           const rowAttr = targetUrl
-            ? { role: 'button', tabindex: '0', title: '点击打开会议/日程链接' }
+            ? { role: 'button', tabindex: '0', title: `${summaryText}（${timeText}，点击打开会议/日程）` }
             : {};
           const row = parent.createDiv({ cls: rowCls.join(' '), attr: rowAttr });
           row.createDiv({ cls: 'sd-cal-bar' });
-          const info = row.createDiv({ cls: 'sd-cal-info' });
-          const top = info.createDiv({ cls: 'sd-cal-meta' });
-          top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
-          const metaRight = top.createDiv({ cls: 'sd-cal-meta-right' });
-          const rsvp = rsvpMeta(ev.self_attendee_status);
-          metaRight.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          row.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
+          const timeWrap = row.createDiv({ cls: 'sd-cal-time-wrap' });
+          timeWrap.createSpan({ cls: 'sd-cal-time', text: timeText });
           if (targetUrl) {
-            metaRight.createSpan({ cls: 'sd-cal-link-cue', text: '↗', attr: { 'aria-hidden': 'true' } });
+            timeWrap.createSpan({ cls: 'sd-cal-link-cue', text: '↗', attr: { 'aria-hidden': 'true' } });
           }
-          const summaryText = ev.summary || '（无主题日程）';
-          info.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
 
           if (targetUrl) {
             const handleOpen = () => openExternalLink(targetUrl);
@@ -281,7 +279,6 @@ function ensureSummitFeishuServices(plugin) {
         };
 
         if (st.view === 'today') {
-          body.createDiv({ cls: 'sd-cal-day-header', text: formatDayKey(baseDate) });
           const list = body.createDiv({ cls: 'sd-cal-list' });
           for (const item of normalized) renderRow(list, item);
         } else {

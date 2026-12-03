@@ -240,6 +240,46 @@ function createWikiApprovalCore() {
     return out;
   }
 
+  function pairDiffRows(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const paired = [];
+    let i = 0;
+    while (i < list.length) {
+      const r = list[i];
+      if (!r) { i++; continue; }
+      if (r.kind === 'fold') {
+        paired.push({ kind: 'fold', count: r.count, rows: r.rows });
+        i++;
+      } else if (r.kind === 'equal') {
+        paired.push({
+          kind: 'equal',
+          left: { num: r.leftNum, text: r.leftText },
+          right: { num: r.rightNum, text: r.rightText }
+        });
+        i++;
+      } else {
+        const dels = [];
+        const ins = [];
+        while (i < list.length && (list[i]?.kind === 'delete' || list[i]?.kind === 'insert')) {
+          if (list[i].kind === 'delete') dels.push(list[i]);
+          else ins.push(list[i]);
+          i++;
+        }
+        const max = Math.max(dels.length, ins.length);
+        for (let k = 0; k < max; k++) {
+          const d = dels[k] || null;
+          const n = ins[k] || null;
+          paired.push({
+            kind: 'change',
+            left: d ? { num: d.leftNum, text: d.leftText } : null,
+            right: n ? { num: n.rightNum, text: n.rightText } : null
+          });
+        }
+      }
+    }
+    return paired;
+  }
+
   function buildProcessInboxPrompt() {
     return '处理新信息：请按 @AGENTS.md、@_wiki/CONVENTIONS.md 与 @_wiki/index.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
   }
@@ -258,6 +298,7 @@ function createWikiApprovalCore() {
     computeLineDiff,
     summarizeDiffStats,
     foldDiffRows,
+    pairDiffRows,
     formatTimestamp,
     prependLogEntry,
     buildProcessInboxPrompt,

@@ -24,7 +24,7 @@ function harness({input = null, saveError = null, backupError = null} = {}) {
   }
   const words = {notices:{settingsImported:'设置已导入',layoutImported:'布局已导入'},editors:{kinds:{}},settings:{layout:{importButton:'导入文件'}}};
   const sandbox = {
-    Jo:[...kinds,'feishu-calendar','feishu-tasks','dept-projects','dept-recent','wiki-approval'],je:{...defaults,wereadApiKey:''},gs:SettingsTab,carrotReadingPreset,
+    Jo:[...kinds,'focus-timer','feishu-calendar','feishu-tasks','dept-projects','dept-recent','wiki-approval'],je:{...defaults,wereadApiKey:''},gs:SettingsTab,carrotReadingPreset,
     Gl(){throw new Error('legacy Gl must not run')},_m(){},$m(){},Wm(){},Km(){},jm(){},Jm(){},iT(){},
     Qd:async()=>{reads.push(true);return input},d:()=>words,Ee:(_app,options)=>confirmations.push(options),
     L:{Setting,Notice:class {constructor(message){notices.push(message)}}},

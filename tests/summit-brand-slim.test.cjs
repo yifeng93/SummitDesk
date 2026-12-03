@@ -27,7 +27,7 @@ test('defaults.json defines slim 日常工作台 (4 cards) + 审批中心 (1 car
   assert.equal(defaults.dashboards[0].name, '日常工作台');
   assert.deepEqual(
     defaults.dashboards[0].cards.map(c => c.kind),
-    ['clock', 'feishu-calendar', 'recent', 'feishu-tasks']
+    ['clock', 'feishu-calendar', 'focus-timer', 'feishu-tasks']
   );
   assert.equal(defaults.dashboards[0].cards[3].feishuTasks.viewMode, 'agenda');
   assert.equal(defaults.dashboards[0].cards[3].fh, 640);
@@ -171,6 +171,8 @@ test('src/styles/summit.css satisfies gemini-frontend-design tokens, focus-visib
   assert.match(css, /\.sd-project-title\s*\{[^}]*white-space:\s*normal/);
   assert.match(css, /--sd-fs-micro:\s*12px/);
   assert.match(css, /\.sd-seg-group\s*\{[^}]*flex-shrink:\s*0/);
-  assert.match(css, /\.sd-kind-filter\s*\{[^}]*flex-shrink:\s*0/);
+  assert.match(css, /\.sd-kind-select\b/);
+  assert.match(css, /\.sd-focus-timer\b/);
+  assert.match(css, /\.sd-diff-split\b/);
   assert.match(css, /\.sd-card\s+button\.sd-project-title\s*\{[^}]*background:\s*transparent[^}]*height:\s*auto/s);
 });

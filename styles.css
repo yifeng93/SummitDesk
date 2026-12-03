@@ -14564,7 +14564,7 @@ body.carrot-home-tooltip-quiet .tooltip.carrot-home-tooltip {
   flex-shrink: 0;
 }
 
-.sd-cal-nav,
+.sd-cal-sync,
 .sd-dept-actions,
 .sd-tasks-sync,
 .sd-approval-stats {
@@ -14838,13 +14838,135 @@ textarea.sd-input {
   font-size: var(--sd-fs-meta);
 }
 
-/* Feishu Calendar — Flat Hairline Rows */
-.sd-cal-date-label {
+/* Focus Countdown Timer (.sd-focus-timer) */
+.sd-focus-timer {
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sd-timer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.sd-timer-presets .sd-seg-btn {
+  padding: 0 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-timer-head-right {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sd-timer-custom-min,
+.sd-card input.sd-timer-custom-min {
+  width: 46px;
+  min-width: 42px;
+  padding: 0 5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-timer-mute.is-muted,
+.sd-card button.sd-timer-mute.is-muted {
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+.sd-timer-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sd-timer-readout {
+  font-size: clamp(28px, 13cqi, 38px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  user-select: none;
+}
+
+.sd-focus-timer.is-running .sd-timer-readout {
+  color: var(--text-normal);
+}
+
+.theme-light .sd-timer-readout,
+.theme-light .sd-focus-timer.is-running .sd-timer-readout {
+  color: #000000;
+}
+
+.sd-focus-timer.is-done .sd-timer-readout {
+  color: var(--sd-green-fg);
+}
+
+.sd-timer-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--sd-divider);
+  overflow: hidden;
+}
+
+.sd-timer-progress {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: var(--interactive-accent);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sd-focus-timer.is-done .sd-timer-progress {
+  background: var(--sd-green-fg);
+}
+
+.sd-timer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sd-timer-toggle {
+  min-width: 88px;
+}
+
+/* Feishu Calendar — Clean Single-Row Left Title / Right Time */
+.sd-cal-toolbar {
+  gap: 6px;
+}
+
+.sd-cal-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sd-cal-date-btn,
+.sd-card button.sd-cal-date-btn {
+  flex: 1;
+  min-width: 0;
   height: var(--sd-ctrl-h-sm);
-  padding: 0 7px;
-  border-radius: 5px;
+  min-height: var(--sd-ctrl-h-sm);
+  padding: 0 8px;
+  border-radius: var(--sd-radius-sm);
   background: var(--sd-surface-subtle);
   border: 1px solid var(--sd-divider);
   font-size: var(--sd-fs-meta);
@@ -14852,6 +14974,14 @@ textarea.sd-input {
   font-variant-numeric: tabular-nums;
   color: var(--text-normal);
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--sd-ease), border-color var(--sd-ease);
+}
+
+.sd-cal-date-btn:hover,
+.sd-card button.sd-cal-date-btn:hover {
+  background: var(--sd-surface-hover);
+  border-color: var(--sd-border-strong);
 }
 
 .sd-cal-body {
@@ -14880,12 +15010,13 @@ textarea.sd-input {
 
 .sd-cal-event {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 8px;
-  padding: 7px 8px;
+  padding: 6px 8px;
   border-radius: var(--sd-radius-sm);
   border-bottom: 1px solid var(--sd-divider);
   cursor: default;
+  min-width: 0;
   transition: background-color var(--sd-ease);
 }
 
@@ -14903,9 +15034,18 @@ textarea.sd-input {
 
 .sd-cal-bar {
   width: 3px;
+  align-self: stretch;
+  min-height: 16px;
   border-radius: 2px;
   background: var(--sd-divider);
   flex-shrink: 0;
+}
+
+.sd-cal-tentative .sd-cal-bar {
+  width: 2px;
+  border-radius: 0;
+  background: transparent;
+  border-left: 2px dashed var(--sd-amber-fg);
 }
 
 .sd-cal-now {
@@ -14925,7 +15065,7 @@ textarea.sd-input {
 }
 
 .sd-cal-declined {
-  opacity: 0.65;
+  opacity: 0.62;
 }
 
 .sd-cal-declined .sd-cal-summary {
@@ -14933,69 +15073,9 @@ textarea.sd-input {
   color: var(--text-muted);
 }
 
-.sd-cal-info {
+.sd-cal-summary {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sd-cal-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: var(--sd-fs-meta);
-  color: var(--text-muted);
-}
-
-.sd-cal-time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.sd-cal-meta-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
-.sd-cal-link-cue {
-  font-size: var(--sd-fs-meta);
-  font-weight: 600;
-  color: var(--interactive-accent);
-  line-height: 1;
-}
-
-.sd-rsvp-badge {
-  font-size: var(--sd-fs-micro);
-  white-space: nowrap;
-  flex-shrink: 0;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
-  line-height: 1.3;
-}
-
-.sd-rsvp-accept {
-  color: var(--sd-green-fg);
-  background: var(--sd-green-bg);
-}
-
-.sd-rsvp-tentative {
-  color: var(--sd-amber-fg);
-  background: var(--sd-amber-bg);
-}
-
-.sd-rsvp-decline,
-.sd-rsvp-pending {
-  color: var(--text-muted);
-  background: var(--sd-surface-subtle);
-}
-
-.sd-cal-summary {
   font-size: var(--sd-fs-body);
   font-weight: 500;
   color: var(--text-normal);
@@ -15004,13 +15084,40 @@ textarea.sd-input {
   white-space: nowrap;
 }
 
+.sd-cal-time-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sd-cal-time {
+  font-size: var(--sd-fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sd-cal-link-cue {
+  font-size: var(--sd-fs-meta);
+  font-weight: 600;
+  color: var(--interactive-accent);
+  opacity: 0.45;
+  line-height: 1;
+  transition: opacity var(--sd-ease);
+}
+
+.sd-cal-event.is-clickable:hover .sd-cal-link-cue {
+  opacity: 1;
+}
+
 /* Feishu Tasks */
 .sd-feishu-tasks {
-  gap: 8px;
+  gap: 6px;
 }
 
 .sd-tasks-toolbar {
-  gap: 6px;
+  gap: 5px;
 }
 
 .sd-tasklist-select {
@@ -15098,11 +15205,15 @@ textarea.sd-input {
 .sd-agenda-group.is-overdue .sd-agenda-group-head,
 .sd-kanban-col.is-overdue .sd-kanban-col-head {
   color: var(--sd-red-fg);
+  font-weight: 700;
+  border-bottom: 1px solid var(--sd-red-border);
 }
 
 .sd-agenda-group.is-today .sd-agenda-group-head,
 .sd-kanban-col.is-today .sd-kanban-col-head {
   color: var(--sd-blue-fg);
+  font-weight: 700;
+  border-bottom: 1px solid var(--sd-blue-border);
 }
 
 .sd-agenda-list {
@@ -15281,8 +15392,8 @@ textarea.sd-input {
 }
 
 /* Department Dashboard Cards (.sd-dept-projects / .sd-dept-recent) */
-.sd-kind-filter {
-  flex-shrink: 0;
+.sd-kind-select {
+  max-width: 112px;
 }
 
 .sd-projects-body {
@@ -15707,6 +15818,38 @@ textarea.sd-input {
 }
 
 /* Department Recent Updates */
+.sd-dept-recent.is-collapsed {
+  gap: 0;
+  justify-content: center;
+}
+
+.sd-recent-collapsed-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sd-recent-collapsed-bar .sd-recent-row {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+  padding: 4px 6px;
+}
+
+.sd-recent-collapsed-bar .sd-empty-inline {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-recent-expand-toggle {
+  flex-shrink: 0;
+}
+
 .sd-recent-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -15921,10 +16064,18 @@ textarea.sd-input {
 
 .sd-approval-layout {
   display: grid;
-  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(168px, 196px) minmax(0, 1fr);
+  gap: 10px;
   min-height: 0;
   flex: 1;
+}
+
+.sd-approval-layout.is-sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sd-approval-layout.is-sidebar-collapsed .sd-approval-sidebar {
+  display: none;
 }
 
 .sd-approval-sidebar {
@@ -15934,7 +16085,7 @@ textarea.sd-input {
   overflow-y: auto;
   min-height: 0;
   border-right: 1px solid var(--sd-divider);
-  padding-right: 10px;
+  padding-right: 8px;
 }
 
 .sd-approval-detail {
@@ -16168,8 +16319,42 @@ textarea.sd-input {
   font-size: 12px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-  max-height: clamp(220px, 38vh, 380px);
+  max-height: clamp(280px, 56vh, 640px);
   overflow: auto;
+}
+
+.sd-diff-table.is-single-action {
+  max-height: none;
+}
+
+.sd-diff-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid color-mix(in srgb, var(--sd-divider) 45%, transparent);
+}
+
+.sd-diff-split-row:last-child {
+  border-bottom: none;
+}
+
+.sd-diff-split-cell {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 6px;
+  padding: 1px 8px;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-normal);
+}
+
+.sd-diff-split-cell.is-left {
+  border-right: 1px solid var(--sd-divider);
+}
+
+.sd-diff-split-cell.is-empty {
+  background: var(--sd-surface-subtle);
+  opacity: 0.55;
 }
 
 .sd-diff-row {
@@ -16491,6 +16676,17 @@ textarea.sd-input {
 }
 
 /* Container Queries for Split-Pane Adaptive Layouts */
+@container sd-card (max-width: 760px) {
+  .sd-diff-split-row {
+    grid-template-columns: 1fr;
+  }
+
+  .sd-diff-split-cell.is-left {
+    border-right: none;
+    border-bottom: 1px dashed var(--sd-divider);
+  }
+}
+
 @container sd-card (max-width: 720px) {
   .sd-approval-layout {
     grid-template-columns: 1fr;

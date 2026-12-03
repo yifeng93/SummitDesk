@@ -27,7 +27,7 @@ test('fresh SummitDesk install boots 日常工作台 (4 cards) + 审批中心 (1
   assert.equal(rt.plugin.settings.dashboards[0].name, '日常工作台');
   assert.deepEqual(
     rt.plugin.settings.dashboards[0].cards.map(c => c.kind),
-    ['clock', 'feishu-calendar', 'recent', 'feishu-tasks']
+    ['clock', 'feishu-calendar', 'focus-timer', 'feishu-tasks']
   );
   assert.equal(rt.plugin.settings.dashboards[1].name, '审批中心');
   assert.deepEqual(
@@ -78,7 +78,7 @@ test('card picker exposes SummitDesk category first with 4 cards and hides remov
 
   // Verify compiled main.js contains all 4 SummitDesk card kinds and does not show removed ones in picker
   const compiled = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
-  for (const kind of ['feishu-calendar', 'feishu-tasks', 'dept-projects', 'dept-recent', 'wiki-approval']) {
+  for (const kind of ['focus-timer', 'feishu-calendar', 'feishu-tasks', 'dept-projects', 'dept-recent', 'wiki-approval']) {
     assert.ok(compiled.includes(kind), `expected ${kind} in main.js`);
   }
 

@@ -82,6 +82,14 @@ test('wiki-approval-core validates target paths, applies edits, computes line di
 
   const createOnly = core.computeLineDiff('', 'a\nb\nc\nd\ne\nf\ng\nh\n');
   assert.equal(core.foldDiffRows(createOnly, 3).some(r => r.kind === 'fold'), false);
+
+  // pairDiffRows pairs equal lines, aligns delete+insert blocks side by side, and preserves fold hunks
+  const paired = core.pairDiffRows(folded);
+  assert.equal(paired[0].kind, 'fold');
+  const changeRow = paired.find(r => r.kind === 'change');
+  assert.ok(changeRow);
+  assert.equal(changeRow.left.text, 'line-20');
+  assert.equal(changeRow.right.text, 'line-20-updated');
 });
 
 test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves (deletes JSON + logs + archives + backlinks), rewrites, and rejects', async () => {
@@ -296,11 +304,24 @@ test('wiki-approval card renders inbox/staging, blocks stale overwrite, approves
   assert.match(container.textContent, /口述1\.txt/);
   assert.match(container.textContent, /餐饮复盘与供应商降级/);
   assert.match(container.textContent, /与原推荐状态冲突/);
-  const diff = container.querySelector('.sd-diff-table');
-  assert.ok(diff, 'visual diff table should render');
+  const diffTables = container.querySelectorAll('.sd-diff-table');
+  assert.equal(diffTables.length, 2, 'prop-1 has CREATE and UPDATE actions');
+  assert.equal(diffTables[0].classList.contains('sd-diff-split'), false, 'CREATE defaults to full-width unified diff');
+  assert.equal(diffTables[1].classList.contains('sd-diff-split'), true, 'UPDATE defaults to side-by-side split diff');
   assert.ok(container.querySelector('.sd-diff-stats'), 'action header should render +N/-M diff stats');
   assert.ok(container.querySelector('.sd-approval-detail-scroll'), 'scrollable detail wrapper should exist');
   assert.ok(container.querySelector('.sd-approval-decision-bar'), 'sticky decision bar should exist');
+
+  // Sidebar collapse toggle
+  const sidebarToggle = container.querySelector('.sd-approval-sidebar-toggle');
+  const layoutEl = container.querySelector('.sd-approval-layout');
+  assert.ok(sidebarToggle && layoutEl);
+  assert.equal(layoutEl.classList.contains('is-sidebar-collapsed'), false);
+  sidebarToggle.click();
+  assert.equal(layoutEl.classList.contains('is-sidebar-collapsed'), true);
+  assert.equal(sidebarToggle.getAttribute('aria-expanded'), 'false');
+  sidebarToggle.click();
+  assert.equal(layoutEl.classList.contains('is-sidebar-collapsed'), false);
 
   // Clicking inbox item opens source preview modal
   const inboxItem = container.querySelector('.sd-approval-inbox-item.is-clickable');
@@ -455,7 +476,8 @@ test('wiki-approval folds long unchanged diffs inline and supports ArrowDown que
   const container = document.body.createDiv();
   await def.render({ app: { vault } }, def.templates[0].build(), container);
 
-  // Folded diff hunk bar renders and expands inline on click
+  // Folded diff hunk bar renders in UPDATE split mode by default and expands inline on click
+  assert.ok(container.querySelector('.sd-diff-table.sd-diff-split.is-single-action'), 'single UPDATE action defaults to split diff with full height');
   const foldBtn = container.querySelector('.sd-diff-fold-row');
   assert.ok(foldBtn, 'long unchanged diff should render collapsible fold row');
   assert.match(container.textContent, /\+1/);
@@ -463,6 +485,12 @@ test('wiki-approval folds long unchanged diffs inline and supports ArrowDown que
   foldBtn.click();
   assert.equal(container.querySelector('.sd-diff-fold-row'), null);
   assert.equal(container.querySelector('.sd-diff-text')?.textContent, 'row-1');
+
+  // Can switch UPDATE action between split (双栏) and unified (单栏)
+  const unifiedBtn = [...container.querySelectorAll('.sd-mode-seg button')].find(b => b.textContent === '单栏');
+  assert.ok(unifiedBtn);
+  unifiedBtn.click();
+  assert.equal(container.querySelector('.sd-diff-table')?.classList.contains('sd-diff-split'), false);
 
   // ArrowDown on queue item switches selection to p2
   const firstQ = container.querySelector('.sd-approval-queue-item.is-selected');

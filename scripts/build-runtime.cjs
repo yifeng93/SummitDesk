@@ -18,6 +18,7 @@ const runtimeModules = [
   'src/dashboard-shortcuts.js',
   'src/tooltip-policy.js',
   'src/summit-brand-and-slim.js',
+  'src/focus-timer-card.js',
   'src/feishu-credentials.js',
   'src/feishu-auth.js',
   'src/feishu-api.js',

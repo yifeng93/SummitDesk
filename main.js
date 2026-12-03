@@ -2268,7 +2268,7 @@ function carrotHomeBindTooltips(root) {
 
 /* SummitDesk branding, card picker pruning, zero-sample bootstrap, and card registration helper. */
 ;(() => {
-  const SUMMIT_DEFAULTS = {"title":"SummitDesk","showTitle":false,"logo":"","logoIcon":"","tabIcon":"","themeColorTarget":"none","showSearch":true,"searchPlaceholder":"","showNewNoteButton":false,"newNoteButtonMode":"newNote","searchContents":true,"searchEngine":"builtin","backgroundKind":"default","backgroundValue":"","backgroundOpacity":0.35,"backgroundBlur":2,"backgroundLayout":"full","bannerHeight":220,"bannerFade":true,"bannerFullWidth":false,"openOnStartup":true,"replaceNewTabs":true,"focusSearchOnOpen":false,"liveRefresh":false,"mobileSearchOnly":false,"showMobileActionBar":false,"mobileActionButtons":[],"disableExternalCalls":false,"openIn":"tab","openInOverrides":{"link":"default","search":"default","card":"default","newNote":"default"},"openFromOutside":"same","lowPower":false,"lowPowerBackgroundColor":"#4a4459","compact":true,"arrangeButtonVisibility":"always","dashboardSwitcherVisibility":"always","cardOpacity":0.5,"cardBlur":7,"cardRadius":14,"cardBorderWidth":1,"hiddenFilters":["bases","presentations","3d","spreadsheets"],"dashboards":[{"id":"dash-summit-daily","name":"日常工作台","cards":[{"kind":"clock","title":"","x":0,"y":0,"w":3,"h":2,"id":"card-sd-clock","fx":0,"fw":0.27,"fy":0,"fh":108,"clock":{"mode":"digital","hourFormat":"24"},"commands":[]},{"kind":"feishu-calendar","title":"飞书日历","x":0,"y":2,"w":3,"h":4,"id":"card-sd-feishu-calendar","fx":0,"fw":0.27,"fy":120,"fh":304,"feishuCalendar":{"view":"today"}},{"kind":"recent","title":"最近打开","count":8,"x":0,"y":6,"w":3,"h":3,"id":"card-sd-recent","fx":0,"fw":0.27,"fy":436,"fh":204},{"kind":"feishu-tasks","title":"飞书任务","x":3,"y":0,"w":9,"h":9,"id":"card-sd-feishu-tasks","fx":0.285,"fw":0.715,"fy":0,"fh":640,"feishuTasks":{"viewMode":"agenda","focus":"all","tasklistGuid":"","completedLimit":5}}],"fitToPage":false},{"id":"dash-summit-approval","name":"审批中心","cards":[{"kind":"wiki-approval","title":"知识库入库审批中心","x":0,"y":0,"w":12,"h":9,"id":"card-sd-wiki-approval","fx":0,"fw":1,"fy":0,"fh":760,"wikiApproval":{}}],"fitToPage":true}],"activeDashboardId":"dash-summit-daily","pinnedCards":[],"gridColumns":12,"rowHeight":92,"favorites":[],"fitToPage":false,"customFileIcons":true,"iconizeIconProperty":"icon","maxWidth":1600,"lastSeenVersion":"0.1.0","setupStatus":"done","homeToolbarActions":[],"headerReadability":"none"};
+  const SUMMIT_DEFAULTS = {"title":"SummitDesk","showTitle":false,"logo":"","logoIcon":"","tabIcon":"","themeColorTarget":"none","showSearch":true,"searchPlaceholder":"","showNewNoteButton":false,"newNoteButtonMode":"newNote","searchContents":true,"searchEngine":"builtin","backgroundKind":"default","backgroundValue":"","backgroundOpacity":0.35,"backgroundBlur":2,"backgroundLayout":"full","bannerHeight":220,"bannerFade":true,"bannerFullWidth":false,"openOnStartup":true,"replaceNewTabs":true,"focusSearchOnOpen":false,"liveRefresh":false,"mobileSearchOnly":false,"showMobileActionBar":false,"mobileActionButtons":[],"disableExternalCalls":false,"openIn":"tab","openInOverrides":{"link":"default","search":"default","card":"default","newNote":"default"},"openFromOutside":"same","lowPower":false,"lowPowerBackgroundColor":"#4a4459","compact":true,"arrangeButtonVisibility":"always","dashboardSwitcherVisibility":"always","cardOpacity":0.5,"cardBlur":7,"cardRadius":14,"cardBorderWidth":1,"hiddenFilters":["bases","presentations","3d","spreadsheets"],"dashboards":[{"id":"dash-summit-daily","name":"日常工作台","cards":[{"kind":"clock","title":"","x":0,"y":0,"w":3,"h":2,"id":"card-sd-clock","fx":0,"fw":0.27,"fy":0,"fh":96,"clock":{"mode":"digital","hourFormat":"24"},"commands":[]},{"kind":"feishu-calendar","title":"飞书日历","x":0,"y":2,"w":3,"h":4,"id":"card-sd-feishu-calendar","fx":0,"fw":0.27,"fy":104,"fh":324,"feishuCalendar":{"view":"today"}},{"kind":"focus-timer","title":"专注倒计时","x":0,"y":6,"w":3,"h":3,"id":"card-sd-focus-timer","fx":0,"fw":0.27,"fy":436,"fh":204,"focusTimer":{"defaultMinutes":25,"muted":false}},{"kind":"feishu-tasks","title":"飞书任务","x":3,"y":0,"w":9,"h":9,"id":"card-sd-feishu-tasks","fx":0.285,"fw":0.715,"fy":0,"fh":640,"feishuTasks":{"viewMode":"agenda","focus":"all","tasklistGuid":"","completedLimit":5}}],"fitToPage":false},{"id":"dash-summit-approval","name":"审批中心","cards":[{"kind":"wiki-approval","title":"知识库入库审批中心","x":0,"y":0,"w":12,"h":9,"id":"card-sd-wiki-approval","fx":0,"fw":1,"fy":0,"fh":760,"wikiApproval":{}}],"fitToPage":true}],"activeDashboardId":"dash-summit-daily","pinnedCards":[],"gridColumns":12,"rowHeight":92,"favorites":[],"fitToPage":false,"customFileIcons":true,"iconizeIconProperty":"icon","maxWidth":1600,"lastSeenVersion":"0.1.0","setupStatus":"done","homeToolbarActions":[],"headerReadability":"none"};
   const SUMMIT_ICON_ID = 'summit-desk';
   const SUMMIT_ICON_SVG = '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 76 L38 30 L56 58 L70 40 L88 76 Z"/><path d="M8 84 H92"/><path d="M38 30 L45 41 L52 35"/></svg>';
   const KEEP_TEMPLATE_IDS = new Set([
@@ -2384,6 +2384,325 @@ function carrotHomeBindTooltips(root) {
 
   globalThis.summitRegisterCard = summitRegisterCard;
   if (typeof window !== 'undefined') window.summitRegisterCard = summitRegisterCard;
+})();
+
+/* Minimal Focus Countdown Timer card (kind: "focus-timer") with presets, custom minutes, mute toggle, and cross-switch persistence. */
+;(() => {
+  const PRESET_MINUTES = [15, 25, 45, 60];
+  const runtimeStateById = new Map();
+
+  function clampMinutes(val, fallback = 25) {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return fallback;
+    return Math.max(1, Math.min(180, Math.round(n)));
+  }
+
+  function formatMmSs(totalSec) {
+    const s = Math.max(0, Math.ceil(totalSec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function playChime() {
+    try {
+      const Ctx = (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext))
+        || (typeof globalThis !== 'undefined' && (globalThis.AudioContext || globalThis.webkitAudioContext));
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime || 0;
+      const notes = [660, 880];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.16 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.16 + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.15);
+      });
+      setTimeout(() => { try { ctx.close?.(); } catch {} }, 600);
+    } catch {}
+  }
+
+  function getRuntimeState(card) {
+    const key = card?.id || '__default_focus_timer__';
+    const cfg = card?.focusTimer || {};
+    const cfgMin = clampMinutes(cfg.defaultMinutes, 25);
+    let st = runtimeStateById.get(key);
+    if (!st) {
+      st = {
+        durationSec: cfgMin * 60,
+        remainingSec: cfgMin * 60,
+        running: false,
+        endAt: 0,
+        muted: Boolean(cfg.muted),
+        lastCfgMin: cfgMin,
+        lastCfgMuted: Boolean(cfg.muted),
+        intervalId: null
+      };
+      runtimeStateById.set(key, st);
+    } else {
+      if (!st.running && st.remainingSec === st.durationSec && cfgMin !== st.lastCfgMin) {
+        st.durationSec = cfgMin * 60;
+        st.remainingSec = cfgMin * 60;
+        st.lastCfgMin = cfgMin;
+      }
+      if (Boolean(cfg.muted) !== st.lastCfgMuted) {
+        st.muted = Boolean(cfg.muted);
+        st.lastCfgMuted = Boolean(cfg.muted);
+      }
+    }
+    return st;
+  }
+
+  function getRemainingSec(st) {
+    if (!st.running) return st.remainingSec;
+    return Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000));
+  }
+
+  const cardDef = {
+    kind: 'focus-timer',
+    templates: [{
+      id: 'focus-timer',
+      name: '专注倒计时',
+      icon: 'timer',
+      build: () => ({
+        kind: 'focus-timer',
+        title: '专注倒计时',
+        w: 3,
+        h: 3,
+        focusTimer: { defaultMinutes: 25, muted: false }
+      })
+    }],
+    liveness: { mode: 'static' },
+    cloneConfig: (src, dst) => {
+      if (src?.focusTimer) dst.focusTimer = { ...src.focusTimer };
+    },
+    render(ctx, card, containerEl, component) {
+      const root = containerEl.createDiv({ cls: 'sd-card sd-focus-timer' });
+      const st = getRuntimeState(card);
+
+      const clearTick = () => {
+        if (st.intervalId != null) {
+          clearInterval(st.intervalId);
+          st.intervalId = null;
+        }
+      };
+      clearTick();
+      if (typeof component?.register === 'function') {
+        component.register(() => clearTick());
+      }
+
+      // Header: presets + custom minutes + mute
+      const head = root.createDiv({ cls: 'sd-timer-head' });
+      const presetGroup = head.createDiv({ cls: 'sd-seg-group sd-timer-presets' });
+      const presetBtns = PRESET_MINUTES.map((mins) => {
+        const btn = presetGroup.createEl('button', {
+          cls: 'sd-seg-btn',
+          text: `${mins}m`,
+          attr: { type: 'button', title: `设为 ${mins} 分钟` }
+        });
+        btn.addEventListener('click', () => {
+          applyDurationMinutes(mins);
+        });
+        return { mins, btn };
+      });
+
+      const headRight = head.createDiv({ cls: 'sd-timer-head-right' });
+      const customInput = headRight.createEl('input', {
+        cls: 'sd-input sd-timer-custom-min',
+        type: 'number',
+        value: String(Math.round(st.durationSec / 60)),
+        attr: { min: '1', max: '180', 'aria-label': '自定义分钟', title: '自定义时长（1-180 分钟）' }
+      });
+      const muteBtn = headRight.createEl('button', {
+        cls: `sd-icon-btn sd-timer-mute${st.muted ? ' is-muted' : ''}`,
+        text: st.muted ? '🔇' : '🔔',
+        attr: {
+          type: 'button',
+          'aria-pressed': st.muted ? 'true' : 'false',
+          title: st.muted ? '已静音（点击开启提示音）' : '提示音已开启（点击静音）'
+        }
+      });
+
+      // Center: readout + thin progress bar
+      const main = root.createDiv({ cls: 'sd-timer-main' });
+      const readout = main.createDiv({ cls: 'sd-timer-readout' });
+      const track = main.createDiv({ cls: 'sd-timer-track' });
+      const progressFill = track.createDiv({ cls: 'sd-timer-progress' });
+
+      // Bottom: primary start/pause + reset
+      const actions = root.createDiv({ cls: 'sd-timer-actions' });
+      const toggleBtn = actions.createEl('button', {
+        cls: 'sd-btn sd-btn-primary sd-timer-toggle',
+        attr: { type: 'button' }
+      });
+      const resetBtn = actions.createEl('button', {
+        cls: 'sd-btn-ghost sd-timer-reset',
+        text: '重置',
+        attr: { type: 'button' }
+      });
+
+      let wasConnected = Boolean(root.isConnected);
+
+      const notifyComplete = () => {
+        clearTick();
+        st.running = false;
+        st.endAt = 0;
+        st.remainingSec = 0;
+        if (typeof re !== 'undefined' && re.Notice) {
+          new re.Notice('专注倒计时结束，休息一下吧！', 8000);
+        }
+        if (!st.muted) playChime();
+      };
+
+      const syncUi = () => {
+        if (st.running && getRemainingSec(st) <= 0) {
+          notifyComplete();
+        }
+        const rem = getRemainingSec(st);
+        const total = Math.max(1, st.durationSec);
+        const elapsedRatio = Math.max(0, Math.min(1, 1 - rem / total));
+        const activeMins = Math.round(st.durationSec / 60);
+
+        readout.textContent = formatMmSs(rem);
+        progressFill.style.transform = `scaleX(${elapsedRatio})`;
+        root.classList.toggle('is-running', st.running);
+        root.classList.toggle('is-done', !st.running && rem === 0);
+
+        for (const item of presetBtns) {
+          item.btn.classList.toggle('is-active', item.mins === activeMins);
+        }
+        if (typeof document === 'undefined' || document.activeElement !== customInput) {
+          customInput.value = String(activeMins);
+        }
+
+        if (st.running) {
+          toggleBtn.textContent = '暂停';
+        } else if (rem > 0 && rem < st.durationSec) {
+          toggleBtn.textContent = '继续';
+        } else {
+          toggleBtn.textContent = '开始专注';
+        }
+
+        resetBtn.disabled = !st.running && rem === st.durationSec;
+        muteBtn.textContent = st.muted ? '🔇' : '🔔';
+        muteBtn.classList.toggle('is-muted', st.muted);
+        muteBtn.setAttribute('aria-pressed', st.muted ? 'true' : 'false');
+        muteBtn.setAttribute('title', st.muted ? '已静音（点击开启提示音）' : '提示音已开启（点击静音）');
+      };
+
+      const ensureInterval = () => {
+        clearTick();
+        if (!st.running) return;
+        st.intervalId = setInterval(() => {
+          if (root.isConnected) wasConnected = true;
+          else if (wasConnected) {
+            clearTick();
+            return;
+          }
+          syncUi();
+        }, 500);
+      };
+
+      function applyDurationMinutes(mins) {
+        const clamped = clampMinutes(mins, 25);
+        clearTick();
+        st.running = false;
+        st.endAt = 0;
+        st.durationSec = clamped * 60;
+        st.remainingSec = clamped * 60;
+        syncUi();
+      }
+
+      const commitCustomInput = () => {
+        const parsed = Number(customInput.value);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+          customInput.value = String(Math.round(st.durationSec / 60));
+          return;
+        }
+        applyDurationMinutes(parsed);
+      };
+
+      customInput.addEventListener('change', commitCustomInput);
+      customInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitCustomInput();
+          customInput.blur?.();
+        }
+      });
+
+      muteBtn.addEventListener('click', () => {
+        st.muted = !st.muted;
+        syncUi();
+      });
+
+      toggleBtn.addEventListener('click', () => {
+        if (st.running) {
+          st.remainingSec = getRemainingSec(st);
+          st.running = false;
+          st.endAt = 0;
+          clearTick();
+        } else {
+          if (st.remainingSec <= 0) st.remainingSec = st.durationSec;
+          st.endAt = Date.now() + st.remainingSec * 1000;
+          st.running = true;
+          ensureInterval();
+        }
+        syncUi();
+      });
+
+      resetBtn.addEventListener('click', () => {
+        clearTick();
+        st.running = false;
+        st.endAt = 0;
+        st.remainingSec = st.durationSec;
+        syncUi();
+      });
+
+      syncUi();
+      if (st.running) ensureInterval();
+    },
+    renderEditor(containerEl, editorModal) {
+      const card = editorModal.card;
+      if (!card.focusTimer) card.focusTimer = { defaultMinutes: 25, muted: false };
+      new re.Setting(containerEl)
+        .setName('默认专注时长（分钟）')
+        .setDesc('设置计时器初始化时的默认分钟数（1–180）。')
+        .addText((t) => {
+          t.setValue(String(clampMinutes(card.focusTimer.defaultMinutes, 25))).onChange((v) => {
+            const n = Number(v);
+            if (!Number.isFinite(n) || n <= 0) return;
+            card.focusTimer.defaultMinutes = clampMinutes(n, 25);
+            editorModal.opts.save();
+          });
+          if (t.inputEl) t.inputEl.type = 'number';
+        });
+      new re.Setting(containerEl)
+        .setName('默认静音')
+        .setDesc('开启后倒计时结束仅弹 Obsidian 通知，不播放提示音。')
+        .addToggle((tg) => tg
+          .setValue(Boolean(card.focusTimer.muted))
+          .onChange((v) => {
+            card.focusTimer.muted = Boolean(v);
+            editorModal.opts.save();
+          }));
+    }
+  };
+
+  if (typeof summitRegisterCard === 'function') {
+    summitRegisterCard(cardDef, {
+      kindLabel: '专注倒计时',
+      templateLabel: '专注倒计时',
+      description: '极简工作倒计时（预设/自定义时长、切页不中断、到点通知与提示音）'
+    });
+  }
 })();
 
 /* Local-only Feishu credential store (~/.config/summitdesk/credentials.json) and Vault data.json leak guard. */
@@ -3570,18 +3889,7 @@ function ensureSummitFeishuServices(plugin) {
     if (bounds.isAllDay) return '全天';
     const s = new Date(bounds.startMs);
     const e = new Date(bounds.endMs);
-    return `${pad2(s.getHours())}:${pad2(s.getMinutes())} - ${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
-  }
-
-  function rsvpMeta(status) {
-    switch (status) {
-      case 'accept': return { label: '已接受', cls: 'sd-rsvp-accept' };
-      case 'tentative': return { label: '待定', cls: 'sd-rsvp-tentative' };
-      case 'decline': return { label: '已拒绝', cls: 'sd-rsvp-decline' };
-      case 'needs_action':
-      default:
-        return { label: '未回复', cls: 'sd-rsvp-pending' };
-    }
+    return `${pad2(s.getHours())}:${pad2(s.getMinutes())}-${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
   }
 
   const stateByCard = new WeakMap();
@@ -3639,11 +3947,11 @@ function ensureSummitFeishuServices(plugin) {
       }
 
       const st = getCardState(card);
-      const header = root.createDiv({ cls: 'sd-card-toolbar' });
+      const header = root.createDiv({ cls: 'sd-card-toolbar sd-cal-toolbar' });
       const seg = header.createDiv({ cls: 'sd-seg-group' });
       const todayTab = seg.createEl('button', {
         cls: `sd-seg-btn${st.view === 'today' ? ' is-active' : ''}`,
-        text: '今日日程',
+        text: '今日',
         attr: { type: 'button' }
       });
       const weekTab = seg.createEl('button', {
@@ -3659,21 +3967,31 @@ function ensureSummitFeishuServices(plugin) {
       const endDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + spanDays - 1, 23, 59, 59, 999);
       const endSec = Math.floor(endDate.getTime() / 1000);
 
-      const nav = header.createDiv({ cls: 'sd-cal-nav' });
+      const syncBox = header.createDiv({ cls: 'sd-cal-sync' });
+      const syncLabel = syncBox.createSpan({ cls: 'sd-sync-time' });
+      const refreshBtn = syncBox.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
+
       if (st.view === 'today') {
-        const prevBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
-        const curBtn = nav.createEl('button', { cls: 'sd-btn-ghost', text: '今天', attr: { type: 'button' } });
-        const nextBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '›', attr: { type: 'button', title: '后一天' } });
-        prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
-        curBtn.addEventListener('click', () => { st.dayOffset = 0; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
-        nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
-        nav.createSpan({
-          cls: 'sd-cal-date-label',
-          text: `${formatDayKey(baseDate)}${st.dayOffset === 0 ? ' 今天' : ''}`
+        const stepper = root.createDiv({ cls: 'sd-cal-stepper' });
+        const prevBtn = stepper.createEl('button', { cls: 'sd-icon-btn', text: '‹', attr: { type: 'button', title: '前一天' } });
+        const dateBtnText = st.dayOffset === 0
+          ? `${pad2(baseDate.getMonth() + 1)}-${pad2(baseDate.getDate())} 今天`
+          : formatDayKey(baseDate);
+        const dateBtn = stepper.createEl('button', {
+          cls: `sd-cal-date-btn${st.dayOffset === 0 ? ' is-today' : ''}`,
+          text: dateBtnText,
+          attr: { type: 'button', title: '点击回到今天' }
         });
+        const nextBtn = stepper.createEl('button', { cls: 'sd-icon-btn', text: '›', attr: { type: 'button', title: '后一天' } });
+        prevBtn.addEventListener('click', () => { st.dayOffset--; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
+        dateBtn.addEventListener('click', () => {
+          if (st.dayOffset === 0) return;
+          st.dayOffset = 0;
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        });
+        nextBtn.addEventListener('click', () => { st.dayOffset++; containerEl.empty(); cardDef.render(ctx, card, containerEl); });
       }
-      const syncLabel = nav.createSpan({ cls: 'sd-sync-time' });
-      const refreshBtn = nav.createEl('button', { cls: 'sd-icon-btn', text: '↻', attr: { type: 'button', title: '立即刷新飞书日历' } });
 
       todayTab.addEventListener('click', () => {
         st.view = 'today';
@@ -3723,31 +4041,30 @@ function ensureSummitFeishuServices(plugin) {
         const nowMs = Date.now();
         const renderRow = (parent, { ev, bounds }) => {
           const isDeclined = ev.self_attendee_status === 'decline';
+          const isTentative = ev.self_attendee_status === 'tentative';
           const isNow = !bounds.isAllDay && nowMs >= bounds.startMs && nowMs <= bounds.endMs;
           const isSoon = !bounds.isAllDay && !isNow && bounds.startMs > nowMs && bounds.startMs - nowMs <= 30 * 60 * 1000;
           const targetUrl = ev?.vchat?.meeting_url || ev?.app_link || '';
           const rowCls = ['sd-cal-event'];
           if (isDeclined) rowCls.push('sd-cal-declined');
+          else if (isTentative) rowCls.push('sd-cal-tentative');
           if (isNow) rowCls.push('sd-cal-now');
           else if (isSoon) rowCls.push('sd-cal-soon');
           if (targetUrl) rowCls.push('is-clickable');
 
+          const summaryText = ev.summary || '（无主题日程）';
+          const timeText = formatTimeRange(bounds);
           const rowAttr = targetUrl
-            ? { role: 'button', tabindex: '0', title: '点击打开会议/日程链接' }
+            ? { role: 'button', tabindex: '0', title: `${summaryText}（${timeText}，点击打开会议/日程）` }
             : {};
           const row = parent.createDiv({ cls: rowCls.join(' '), attr: rowAttr });
           row.createDiv({ cls: 'sd-cal-bar' });
-          const info = row.createDiv({ cls: 'sd-cal-info' });
-          const top = info.createDiv({ cls: 'sd-cal-meta' });
-          top.createSpan({ cls: 'sd-cal-time', text: formatTimeRange(bounds) });
-          const metaRight = top.createDiv({ cls: 'sd-cal-meta-right' });
-          const rsvp = rsvpMeta(ev.self_attendee_status);
-          metaRight.createSpan({ cls: `sd-rsvp-badge ${rsvp.cls}`, text: rsvp.label });
+          row.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
+          const timeWrap = row.createDiv({ cls: 'sd-cal-time-wrap' });
+          timeWrap.createSpan({ cls: 'sd-cal-time', text: timeText });
           if (targetUrl) {
-            metaRight.createSpan({ cls: 'sd-cal-link-cue', text: '↗', attr: { 'aria-hidden': 'true' } });
+            timeWrap.createSpan({ cls: 'sd-cal-link-cue', text: '↗', attr: { 'aria-hidden': 'true' } });
           }
-          const summaryText = ev.summary || '（无主题日程）';
-          info.createDiv({ cls: 'sd-cal-summary', text: summaryText, attr: { title: summaryText } });
 
           if (targetUrl) {
             const handleOpen = () => openExternalLink(targetUrl);
@@ -3762,7 +4079,6 @@ function ensureSummitFeishuServices(plugin) {
         };
 
         if (st.view === 'today') {
-          body.createDiv({ cls: 'sd-cal-day-header', text: formatDayKey(baseDate) });
           const list = body.createDiv({ cls: 'sd-cal-list' });
           for (const item of normalized) renderRow(list, item);
         } else {
@@ -5318,11 +5634,11 @@ function createWikiScaffoldService(plugin) {
           x: 0,
           y: 0,
           w: 12,
-          h: 6,
+          h: 7,
           fx: 0,
           fw: 1,
           fy: 0,
-          fh: 480,
+          fh: 640,
           deptProjects: {
             departmentFolder: folder,
             viewMode: 'cards',
@@ -5335,13 +5651,13 @@ function createWikiScaffoldService(plugin) {
           kind: 'dept-recent',
           title: `${raw} · 最近更新`,
           x: 0,
-          y: 6,
+          y: 7,
           w: 12,
-          h: 6,
+          h: 2,
           fx: 0,
           fw: 1,
-          fy: 496,
-          fh: 420,
+          fy: 652,
+          fh: 104,
           deptRecent: {
             departmentFolder: folder,
             count: 12,
@@ -5773,7 +6089,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         kind: 'dept-projects',
         title: '部门项目',
         w: 12,
-        h: 6,
+        h: 7,
         deptProjects: {
           departmentFolder: '',
           viewMode: 'cards',
@@ -5855,6 +6171,26 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         cardDef.render(ctx, card, containerEl);
       });
 
+      const kindSel = actions.createEl('select', {
+        cls: 'sd-select sd-kind-select',
+        attr: { 'aria-label': '按项目类型筛选' }
+      });
+      for (const [val, label] of [
+        ['all', '全部类型'],
+        ['direction', '长期主题'],
+        ['initiative', '活动/项目'],
+        ['asset', '可复用模块']
+      ]) {
+        const o = kindSel.createEl('option', { text: label });
+        o.value = val;
+      }
+      kindSel.value = st.kindFilter;
+      kindSel.addEventListener('change', () => {
+        st.kindFilter = kindSel.value;
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
       const sortSel = actions.createEl('select', { cls: 'sd-select' });
       for (const [val, label] of [['default', '默认排序'], ['updated', '最近更新'], ['name', '按名称']]) {
         const o = sortSel.createEl('option', { text: label });
@@ -5873,25 +6209,6 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         attr: { type: 'button' }
       });
       newProjBtn.addEventListener('click', () => ctx?.plugin?.wikiScaffold?.openProjectModal?.(deptFolder));
-
-      const kindBar = root.createDiv({ cls: 'sd-seg-group sd-kind-filter' });
-      for (const opt of [
-        { id: 'all', label: '全部类型' },
-        { id: 'direction', label: '长期主题' },
-        { id: 'initiative', label: '活动/项目' },
-        { id: 'asset', label: '可复用模块' }
-      ]) {
-        const kBtn = kindBar.createEl('button', {
-          cls: `sd-pill${st.kindFilter === opt.id ? ' is-active' : ''}`,
-          text: opt.label,
-          attr: { type: 'button' }
-        });
-        kBtn.addEventListener('click', () => {
-          st.kindFilter = opt.id;
-          containerEl.empty();
-          cardDef.render(ctx, card, containerEl);
-        });
-      }
 
       const visible = allProjects.filter((p) => {
         if (st.kindFilter !== 'all' && p.projectKind !== st.kindFilter) return false;
@@ -6117,11 +6434,45 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       const cfg = card?.deptRecent || {};
       st = {
         includeInactive: Boolean(cfg.includeInactive),
-        includeOverviews: Boolean(cfg.includeOverviews)
+        includeOverviews: Boolean(cfg.includeOverviews),
+        expanded: false
       };
       cardStateMap.set(card, st);
     }
     return st;
+  }
+
+  function syncCardHeight(containerEl, expanded) {
+    const cardEl = containerEl?.closest?.('.hearth-card');
+    if (!cardEl) return;
+    const gridEl = cardEl.closest?.('.hearth-grid');
+    if (expanded) {
+      if (cardEl.dataset.sdOrigHeight === undefined) {
+        cardEl.dataset.sdOrigHeight = cardEl.style.height || '';
+      }
+      const origH = parseFloat(cardEl.style.height) || 104;
+      const targetH = Math.max(origH, 380);
+      cardEl.style.height = `${targetH}px`;
+      if (gridEl) {
+        if (gridEl.dataset.sdOrigMinHeight === undefined) {
+          gridEl.dataset.sdOrigMinHeight = gridEl.style.minHeight || '';
+        }
+        const cardTop = parseFloat(cardEl.style.top) || 0;
+        const curMin = parseFloat(gridEl.style.minHeight) || 0;
+        if (cardTop + targetH > curMin) {
+          gridEl.style.minHeight = `${cardTop + targetH}px`;
+        }
+      }
+    } else {
+      if (cardEl.dataset.sdOrigHeight !== undefined) {
+        cardEl.style.height = cardEl.dataset.sdOrigHeight;
+        delete cardEl.dataset.sdOrigHeight;
+      }
+      if (gridEl && gridEl.dataset.sdOrigMinHeight !== undefined) {
+        gridEl.style.minHeight = gridEl.dataset.sdOrigMinHeight;
+        delete gridEl.dataset.sdOrigMinHeight;
+      }
+    }
   }
 
   const cardDef = {
@@ -6134,7 +6485,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         kind: 'dept-recent',
         title: '部门最近更新',
         w: 12,
-        h: 6,
+        h: 2,
         deptRecent: {
           departmentFolder: '',
           count: 12,
@@ -6148,7 +6499,8 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       if (src?.deptRecent) dst.deptRecent = { ...src.deptRecent };
     },
     render(ctx, card, containerEl) {
-      const root = containerEl.createDiv({ cls: 'sd-card sd-dept-recent' });
+      const st = getState(card);
+      const root = containerEl.createDiv({ cls: `sd-card sd-dept-recent${st.expanded ? '' : ' is-collapsed'}` });
       const cfg = card?.deptRecent || {};
       const deptFolder = String(cfg.departmentFolder || '').trim();
       if (!deptFolder) {
@@ -6158,34 +6510,14 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         return;
       }
 
+      if (st.expanded) syncCardHeight(containerEl, true);
+
       const core = createWikiContractCore();
-      const st = getState(card);
       const mdFiles = (ctx?.app?.vault?.getMarkdownFiles?.() || []).map(f => ({
         ...f,
         fileRef: f,
         frontmatter: ctx?.app?.metadataCache?.getFileCache?.(f)?.frontmatter || f?.cache?.frontmatter
       }));
-
-      const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-recent-toolbar' });
-      const inactiveToggle = toolbar.createEl('button', {
-        cls: `sd-pill sd-recent-inactive-toggle${st.includeInactive ? ' is-active' : ''}`,
-        text: '显示已替代/已失效',
-        attr: { type: 'button' }
-      });
-      inactiveToggle.addEventListener('click', () => {
-        st.includeInactive = !st.includeInactive;
-        containerEl.empty();
-        cardDef.render(ctx, card, containerEl);
-      });
-
-      const addNoteBtn = toolbar.createEl('button', {
-        cls: 'sd-btn sd-btn-primary',
-        text: '+ 新建知识页',
-        attr: { type: 'button' }
-      });
-      addNoteBtn.addEventListener('click', () => {
-        ctx?.plugin?.wikiScaffold?.openKnowledgeNoteModal?.(deptFolder);
-      });
 
       const items = core.collectDepartmentRecentNotes(mdFiles, deptFolder, {
         includeOverviews: Boolean(cfg.includeOverviews ?? st.includeOverviews),
@@ -6193,16 +6525,10 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         limit: Number(cfg.count || 12)
       });
 
-      if (!items.length) {
-        root.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」暂无最近更新的知识页。` });
-        return;
-      }
-
-      const list = root.createDiv({ cls: 'sd-recent-list' });
-      for (const note of items) {
+      const renderNoteRow = (parent, note) => {
         const inactive = note.validity !== 'current';
         const targetFile = note.file?.fileRef || note.file;
-        const row = list.createDiv({
+        const row = parent.createDiv({
           cls: `sd-recent-row${inactive ? ' sd-note-inactive' : ''}`,
           attr: { role: 'button', tabindex: '0', title: note.basename }
         });
@@ -6226,6 +6552,61 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           });
         }
         if (note.updated) badges.createSpan({ cls: 'sd-recent-updated', text: note.updated });
+      };
+
+      if (!st.expanded) {
+        const bar = root.createDiv({ cls: 'sd-recent-collapsed-bar' });
+        if (items.length > 0) {
+          renderNoteRow(bar, items[0]);
+        } else {
+          bar.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」暂无最近更新的知识页。` });
+        }
+        const expandBtn = bar.createEl('button', {
+          cls: 'sd-btn-ghost sd-recent-expand-toggle',
+          text: items.length > 1 ? `展开全部 (${items.length})` : '展开',
+          attr: { type: 'button', 'aria-expanded': 'false' }
+        });
+        expandBtn.addEventListener('click', () => {
+          st.expanded = true;
+          syncCardHeight(containerEl, true);
+          containerEl.empty();
+          cardDef.render(ctx, card, containerEl);
+        });
+        return;
+      }
+
+      const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-recent-toolbar' });
+      const inactiveToggle = toolbar.createEl('button', {
+        cls: `sd-pill sd-recent-inactive-toggle${st.includeInactive ? ' is-active' : ''}`,
+        text: '显示已替代/已失效',
+        attr: { type: 'button' }
+      });
+      inactiveToggle.addEventListener('click', () => {
+        st.includeInactive = !st.includeInactive;
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      const collapseBtn = toolbar.createEl('button', {
+        cls: 'sd-btn-ghost sd-recent-expand-toggle',
+        text: '收起',
+        attr: { type: 'button', 'aria-expanded': 'true' }
+      });
+      collapseBtn.addEventListener('click', () => {
+        st.expanded = false;
+        syncCardHeight(containerEl, false);
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
+      if (!items.length) {
+        root.createDiv({ cls: 'sd-empty-inline', text: `「${deptFolder}」暂无最近更新的知识页。` });
+        return;
+      }
+
+      const list = root.createDiv({ cls: 'sd-recent-list' });
+      for (const note of items) {
+        renderNoteRow(list, note);
       }
     },
     renderEditor(containerEl, editorModal) {
@@ -6512,6 +6893,46 @@ function createWikiApprovalCore() {
     return out;
   }
 
+  function pairDiffRows(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const paired = [];
+    let i = 0;
+    while (i < list.length) {
+      const r = list[i];
+      if (!r) { i++; continue; }
+      if (r.kind === 'fold') {
+        paired.push({ kind: 'fold', count: r.count, rows: r.rows });
+        i++;
+      } else if (r.kind === 'equal') {
+        paired.push({
+          kind: 'equal',
+          left: { num: r.leftNum, text: r.leftText },
+          right: { num: r.rightNum, text: r.rightText }
+        });
+        i++;
+      } else {
+        const dels = [];
+        const ins = [];
+        while (i < list.length && (list[i]?.kind === 'delete' || list[i]?.kind === 'insert')) {
+          if (list[i].kind === 'delete') dels.push(list[i]);
+          else ins.push(list[i]);
+          i++;
+        }
+        const max = Math.max(dels.length, ins.length);
+        for (let k = 0; k < max; k++) {
+          const d = dels[k] || null;
+          const n = ins[k] || null;
+          paired.push({
+            kind: 'change',
+            left: d ? { num: d.leftNum, text: d.leftText } : null,
+            right: n ? { num: n.rightNum, text: n.rightText } : null
+          });
+        }
+      }
+    }
+    return paired;
+  }
+
   function buildProcessInboxPrompt() {
     return '处理新信息：请按 @AGENTS.md、@_wiki/CONVENTIONS.md 与 @_wiki/index.md 检查 _收件箱/ 中待处理素材，在 _待审批/ 下生成结构化 JSON 审批提案。';
   }
@@ -6530,6 +6951,7 @@ function createWikiApprovalCore() {
     computeLineDiff,
     summarizeDiffStats,
     foldDiffRows,
+    pairDiffRows,
     formatTimestamp,
     prependLogEntry,
     buildProcessInboxPrompt,
@@ -6594,6 +7016,7 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         inboxFolder: cfg.inboxFolder || '_收件箱',
         stagingFolder: cfg.stagingFolder || '_待审批',
         selectedPath: '',
+        sidebarCollapsed: false,
         forceOverwrite: false,
         rejectArchive: false,
         actionViewModes: new Map(),
@@ -6683,6 +7106,11 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
       // Top toolbar
       const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-approval-toolbar' });
       const summaryLeft = toolbar.createDiv({ cls: 'sd-approval-stats' });
+      const sidebarToggleBtn = summaryLeft.createEl('button', {
+        cls: 'sd-btn-ghost sd-approval-sidebar-toggle',
+        text: st.sidebarCollapsed ? '展开列表' : '收起列表',
+        attr: { type: 'button', 'aria-expanded': st.sidebarCollapsed ? 'false' : 'true', title: '收起或展开左侧列表，腾出全宽 Diff 视野' }
+      });
       const inboxStat = summaryLeft.createDiv({ cls: 'sd-stat-item' });
       inboxStat.createSpan({ cls: 'sd-stat-label', text: '收件箱' });
       inboxStat.createSpan({ cls: 'sd-stat-value', text: String(inboxFiles.length) });
@@ -6734,9 +7162,15 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         root.createDiv({ cls: 'sd-error-inline', text: `部分提案 JSON 解析失败：${parseErrors.join('；')}` });
       }
 
-      const layout = root.createDiv({ cls: 'sd-approval-layout' });
+      const layout = root.createDiv({ cls: `sd-approval-layout${st.sidebarCollapsed ? ' is-sidebar-collapsed' : ''}` });
       const leftPane = layout.createDiv({ cls: 'sd-approval-sidebar' });
       const rightPane = layout.createDiv({ cls: 'sd-approval-detail' });
+      sidebarToggleBtn.addEventListener('click', () => {
+        st.sidebarCollapsed = !st.sidebarCollapsed;
+        layout.classList.toggle('is-sidebar-collapsed', st.sidebarCollapsed);
+        sidebarToggleBtn.textContent = st.sidebarCollapsed ? '展开列表' : '收起列表';
+        sidebarToggleBtn.setAttribute('aria-expanded', st.sidebarCollapsed ? 'false' : 'true');
+      });
 
       // Left: staging queue + inbox files
       const qSecHead = leftPane.createDiv({ cls: 'sd-approval-sec-title' });
@@ -6883,7 +7317,9 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
         statsEl.createSpan({ cls: 'sd-diff-stat-add', text: `+${diffStats.added}` });
         statsEl.createSpan({ cls: 'sd-diff-stat-del', text: `-${diffStats.removed}` });
 
-        const curMode = st.actionViewModes.get(modeKey) || 'diff';
+        const isUpdate = act.operation === 'UPDATE';
+        const curMode = st.actionViewModes.get(modeKey) || (isUpdate ? 'split' : 'diff');
+        const singleActCls = selected.actions.length === 1 ? ' is-single-action' : '';
         let fullToggleBtn = null;
         if (hasFoldable) {
           fullToggleBtn = actHead.createEl('button', {
@@ -6893,15 +7329,32 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           });
         }
         const modeSeg = actHead.createDiv({ cls: 'sd-seg-group sd-mode-seg' });
-        const diffModeBtn = modeSeg.createEl('button', {
-          cls: `sd-seg-btn${curMode === 'diff' ? ' is-active' : ''}`,
-          text: 'Diff',
-          attr: { type: 'button' }
+        const modeBtns = [];
+        if (isUpdate) {
+          modeBtns.push({
+            id: 'split',
+            el: modeSeg.createEl('button', {
+              cls: `sd-seg-btn${curMode === 'split' ? ' is-active' : ''}`,
+              text: '双栏',
+              attr: { type: 'button' }
+            })
+          });
+        }
+        modeBtns.push({
+          id: 'diff',
+          el: modeSeg.createEl('button', {
+            cls: `sd-seg-btn${curMode === 'diff' ? ' is-active' : ''}`,
+            text: isUpdate ? '单栏' : 'Diff',
+            attr: { type: 'button' }
+          })
         });
-        const editModeBtn = modeSeg.createEl('button', {
-          cls: `sd-seg-btn${curMode === 'edit' ? ' is-active' : ''}`,
-          text: '编辑',
-          attr: { type: 'button' }
+        modeBtns.push({
+          id: 'edit',
+          el: modeSeg.createEl('button', {
+            cls: `sd-seg-btn${curMode === 'edit' ? ' is-active' : ''}`,
+            text: '编辑',
+            attr: { type: 'button' }
+          })
         });
 
         if (act.ai_summary) actCard.createDiv({ cls: 'sd-approval-act-summary', text: act.ai_summary });
@@ -6927,36 +7380,62 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
           });
         };
 
+        const renderSplitCell = (rowEl, side, cell, isChange) => {
+          const cls = ['sd-diff-split-cell', side === 'left' ? 'is-left' : 'is-right'];
+          if (!cell) cls.push('is-empty');
+          else if (isChange) cls.push(side === 'left' ? 'sd-diff-delete' : 'sd-diff-insert');
+          const cellEl = rowEl.createDiv({ cls: cls.join(' ') });
+          cellEl.createSpan({ cls: 'sd-diff-num', text: cell?.num ? String(cell.num) : '' });
+          cellEl.createSpan({ cls: 'sd-diff-text', text: cell ? cell.text : '' });
+        };
+
+        const renderSplitLine = (table, sr) => {
+          const rowEl = table.createDiv({ cls: `sd-diff-split-row${sr.kind === 'change' ? ' is-change' : ''}` });
+          renderSplitCell(rowEl, 'left', sr.left, sr.kind === 'change');
+          renderSplitCell(rowEl, 'right', sr.right, sr.kind === 'change');
+        };
+
         const renderActBody = (mode) => {
           contentArea.empty();
-          if (fullToggleBtn) fullToggleBtn.hidden = mode !== 'diff';
+          if (fullToggleBtn) fullToggleBtn.hidden = mode === 'edit';
           if (mode === 'edit') {
             const ta = contentArea.createEl('textarea', { cls: 'sd-input sd-approval-textarea', value: act.proposed_content });
             ta.value = act.proposed_content;
             ta.addEventListener('input', () => { act.proposed_content = ta.value; });
-          } else {
-            const table = contentArea.createDiv({ cls: 'sd-diff-table' });
-            const showFull = st.fullDiffKeys.has(modeKey);
-            const displayRows = showFull ? allDiffRows : foldedPreview;
-            const expandedSet = st.expandedHunks.get(modeKey);
-            displayRows.forEach((r, hunkIdx) => {
-              if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
-                const foldBtn = table.createEl('button', {
-                  cls: 'sd-diff-fold-row',
-                  text: `··· 展开省略的 ${r.count} 行 ···`,
-                  attr: { type: 'button' }
-                });
-                foldBtn.addEventListener('click', () => {
-                  expandedSet.add(hunkIdx);
-                  renderActBody('diff');
-                });
-              } else if (r.kind === 'fold') {
-                for (const inner of r.rows) renderDiffLine(table, inner);
-              } else {
-                renderDiffLine(table, r);
-              }
-            });
+            return;
           }
+          const isSplit = mode === 'split';
+          const table = contentArea.createDiv({
+            cls: `sd-diff-table${isSplit ? ' sd-diff-split' : ''}${singleActCls}`
+          });
+          const showFull = st.fullDiffKeys.has(modeKey);
+          const displayRows = showFull ? allDiffRows : foldedPreview;
+          const expandedSet = st.expandedHunks.get(modeKey);
+          const iterRows = isSplit ? approvalCore.pairDiffRows(displayRows) : displayRows;
+
+          iterRows.forEach((r, hunkIdx) => {
+            if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
+              const foldBtn = table.createEl('button', {
+                cls: 'sd-diff-fold-row',
+                text: `··· 展开省略的 ${r.count} 行 ···`,
+                attr: { type: 'button' }
+              });
+              foldBtn.addEventListener('click', () => {
+                expandedSet.add(hunkIdx);
+                renderActBody(mode);
+              });
+            } else if (r.kind === 'fold') {
+              if (isSplit) {
+                for (const sr of approvalCore.pairDiffRows(r.rows)) renderSplitLine(table, sr);
+              } else {
+                for (const inner of r.rows) renderDiffLine(table, inner);
+              }
+            } else if (isSplit) {
+              renderSplitLine(table, r);
+            } else {
+              renderDiffLine(table, r);
+            }
+          });
         };
         renderActBody(curMode);
         if (fullToggleBtn) {
@@ -6968,17 +7447,17 @@ if (typeof module !== 'undefined' && module.exports && typeof bs === 'undefined'
               st.fullDiffKeys.add(modeKey);
               fullToggleBtn.textContent = '仅看变更';
             }
-            renderActBody('diff');
+            renderActBody(st.actionViewModes.get(modeKey) || curMode);
           });
         }
         const switchMode = (next) => {
           st.actionViewModes.set(modeKey, next);
-          diffModeBtn.classList.toggle('is-active', next === 'diff');
-          editModeBtn.classList.toggle('is-active', next === 'edit');
+          for (const b of modeBtns) b.el.classList.toggle('is-active', b.id === next);
           renderActBody(next);
         };
-        diffModeBtn.addEventListener('click', () => switchMode('diff'));
-        editModeBtn.addEventListener('click', () => switchMode('edit'));
+        for (const b of modeBtns) {
+          b.el.addEventListener('click', () => switchMode(b.id));
+        }
       }
 
       // Sticky Bottom Decision Bar & Collapsible Rewrite Drawer

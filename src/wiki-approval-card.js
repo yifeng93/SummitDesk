@@ -51,6 +51,7 @@
         inboxFolder: cfg.inboxFolder || '_收件箱',
         stagingFolder: cfg.stagingFolder || '_待审批',
         selectedPath: '',
+        sidebarCollapsed: false,
         forceOverwrite: false,
         rejectArchive: false,
         actionViewModes: new Map(),
@@ -140,6 +141,11 @@
       // Top toolbar
       const toolbar = root.createDiv({ cls: 'sd-card-toolbar sd-approval-toolbar' });
       const summaryLeft = toolbar.createDiv({ cls: 'sd-approval-stats' });
+      const sidebarToggleBtn = summaryLeft.createEl('button', {
+        cls: 'sd-btn-ghost sd-approval-sidebar-toggle',
+        text: st.sidebarCollapsed ? '展开列表' : '收起列表',
+        attr: { type: 'button', 'aria-expanded': st.sidebarCollapsed ? 'false' : 'true', title: '收起或展开左侧列表，腾出全宽 Diff 视野' }
+      });
       const inboxStat = summaryLeft.createDiv({ cls: 'sd-stat-item' });
       inboxStat.createSpan({ cls: 'sd-stat-label', text: '收件箱' });
       inboxStat.createSpan({ cls: 'sd-stat-value', text: String(inboxFiles.length) });
@@ -191,9 +197,15 @@
         root.createDiv({ cls: 'sd-error-inline', text: `部分提案 JSON 解析失败：${parseErrors.join('；')}` });
       }
 
-      const layout = root.createDiv({ cls: 'sd-approval-layout' });
+      const layout = root.createDiv({ cls: `sd-approval-layout${st.sidebarCollapsed ? ' is-sidebar-collapsed' : ''}` });
       const leftPane = layout.createDiv({ cls: 'sd-approval-sidebar' });
       const rightPane = layout.createDiv({ cls: 'sd-approval-detail' });
+      sidebarToggleBtn.addEventListener('click', () => {
+        st.sidebarCollapsed = !st.sidebarCollapsed;
+        layout.classList.toggle('is-sidebar-collapsed', st.sidebarCollapsed);
+        sidebarToggleBtn.textContent = st.sidebarCollapsed ? '展开列表' : '收起列表';
+        sidebarToggleBtn.setAttribute('aria-expanded', st.sidebarCollapsed ? 'false' : 'true');
+      });
 
       // Left: staging queue + inbox files
       const qSecHead = leftPane.createDiv({ cls: 'sd-approval-sec-title' });
@@ -340,7 +352,9 @@
         statsEl.createSpan({ cls: 'sd-diff-stat-add', text: `+${diffStats.added}` });
         statsEl.createSpan({ cls: 'sd-diff-stat-del', text: `-${diffStats.removed}` });
 
-        const curMode = st.actionViewModes.get(modeKey) || 'diff';
+        const isUpdate = act.operation === 'UPDATE';
+        const curMode = st.actionViewModes.get(modeKey) || (isUpdate ? 'split' : 'diff');
+        const singleActCls = selected.actions.length === 1 ? ' is-single-action' : '';
         let fullToggleBtn = null;
         if (hasFoldable) {
           fullToggleBtn = actHead.createEl('button', {
@@ -350,15 +364,32 @@
           });
         }
         const modeSeg = actHead.createDiv({ cls: 'sd-seg-group sd-mode-seg' });
-        const diffModeBtn = modeSeg.createEl('button', {
-          cls: `sd-seg-btn${curMode === 'diff' ? ' is-active' : ''}`,
-          text: 'Diff',
-          attr: { type: 'button' }
+        const modeBtns = [];
+        if (isUpdate) {
+          modeBtns.push({
+            id: 'split',
+            el: modeSeg.createEl('button', {
+              cls: `sd-seg-btn${curMode === 'split' ? ' is-active' : ''}`,
+              text: '双栏',
+              attr: { type: 'button' }
+            })
+          });
+        }
+        modeBtns.push({
+          id: 'diff',
+          el: modeSeg.createEl('button', {
+            cls: `sd-seg-btn${curMode === 'diff' ? ' is-active' : ''}`,
+            text: isUpdate ? '单栏' : 'Diff',
+            attr: { type: 'button' }
+          })
         });
-        const editModeBtn = modeSeg.createEl('button', {
-          cls: `sd-seg-btn${curMode === 'edit' ? ' is-active' : ''}`,
-          text: '编辑',
-          attr: { type: 'button' }
+        modeBtns.push({
+          id: 'edit',
+          el: modeSeg.createEl('button', {
+            cls: `sd-seg-btn${curMode === 'edit' ? ' is-active' : ''}`,
+            text: '编辑',
+            attr: { type: 'button' }
+          })
         });
 
         if (act.ai_summary) actCard.createDiv({ cls: 'sd-approval-act-summary', text: act.ai_summary });
@@ -384,36 +415,62 @@
           });
         };
 
+        const renderSplitCell = (rowEl, side, cell, isChange) => {
+          const cls = ['sd-diff-split-cell', side === 'left' ? 'is-left' : 'is-right'];
+          if (!cell) cls.push('is-empty');
+          else if (isChange) cls.push(side === 'left' ? 'sd-diff-delete' : 'sd-diff-insert');
+          const cellEl = rowEl.createDiv({ cls: cls.join(' ') });
+          cellEl.createSpan({ cls: 'sd-diff-num', text: cell?.num ? String(cell.num) : '' });
+          cellEl.createSpan({ cls: 'sd-diff-text', text: cell ? cell.text : '' });
+        };
+
+        const renderSplitLine = (table, sr) => {
+          const rowEl = table.createDiv({ cls: `sd-diff-split-row${sr.kind === 'change' ? ' is-change' : ''}` });
+          renderSplitCell(rowEl, 'left', sr.left, sr.kind === 'change');
+          renderSplitCell(rowEl, 'right', sr.right, sr.kind === 'change');
+        };
+
         const renderActBody = (mode) => {
           contentArea.empty();
-          if (fullToggleBtn) fullToggleBtn.hidden = mode !== 'diff';
+          if (fullToggleBtn) fullToggleBtn.hidden = mode === 'edit';
           if (mode === 'edit') {
             const ta = contentArea.createEl('textarea', { cls: 'sd-input sd-approval-textarea', value: act.proposed_content });
             ta.value = act.proposed_content;
             ta.addEventListener('input', () => { act.proposed_content = ta.value; });
-          } else {
-            const table = contentArea.createDiv({ cls: 'sd-diff-table' });
-            const showFull = st.fullDiffKeys.has(modeKey);
-            const displayRows = showFull ? allDiffRows : foldedPreview;
-            const expandedSet = st.expandedHunks.get(modeKey);
-            displayRows.forEach((r, hunkIdx) => {
-              if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
-                const foldBtn = table.createEl('button', {
-                  cls: 'sd-diff-fold-row',
-                  text: `··· 展开省略的 ${r.count} 行 ···`,
-                  attr: { type: 'button' }
-                });
-                foldBtn.addEventListener('click', () => {
-                  expandedSet.add(hunkIdx);
-                  renderActBody('diff');
-                });
-              } else if (r.kind === 'fold') {
-                for (const inner of r.rows) renderDiffLine(table, inner);
-              } else {
-                renderDiffLine(table, r);
-              }
-            });
+            return;
           }
+          const isSplit = mode === 'split';
+          const table = contentArea.createDiv({
+            cls: `sd-diff-table${isSplit ? ' sd-diff-split' : ''}${singleActCls}`
+          });
+          const showFull = st.fullDiffKeys.has(modeKey);
+          const displayRows = showFull ? allDiffRows : foldedPreview;
+          const expandedSet = st.expandedHunks.get(modeKey);
+          const iterRows = isSplit ? approvalCore.pairDiffRows(displayRows) : displayRows;
+
+          iterRows.forEach((r, hunkIdx) => {
+            if (r.kind === 'fold' && !expandedSet.has(hunkIdx)) {
+              const foldBtn = table.createEl('button', {
+                cls: 'sd-diff-fold-row',
+                text: `··· 展开省略的 ${r.count} 行 ···`,
+                attr: { type: 'button' }
+              });
+              foldBtn.addEventListener('click', () => {
+                expandedSet.add(hunkIdx);
+                renderActBody(mode);
+              });
+            } else if (r.kind === 'fold') {
+              if (isSplit) {
+                for (const sr of approvalCore.pairDiffRows(r.rows)) renderSplitLine(table, sr);
+              } else {
+                for (const inner of r.rows) renderDiffLine(table, inner);
+              }
+            } else if (isSplit) {
+              renderSplitLine(table, r);
+            } else {
+              renderDiffLine(table, r);
+            }
+          });
         };
         renderActBody(curMode);
         if (fullToggleBtn) {
@@ -425,17 +482,17 @@
               st.fullDiffKeys.add(modeKey);
               fullToggleBtn.textContent = '仅看变更';
             }
-            renderActBody('diff');
+            renderActBody(st.actionViewModes.get(modeKey) || curMode);
           });
         }
         const switchMode = (next) => {
           st.actionViewModes.set(modeKey, next);
-          diffModeBtn.classList.toggle('is-active', next === 'diff');
-          editModeBtn.classList.toggle('is-active', next === 'edit');
+          for (const b of modeBtns) b.el.classList.toggle('is-active', b.id === next);
           renderActBody(next);
         };
-        diffModeBtn.addEventListener('click', () => switchMode('diff'));
-        editModeBtn.addEventListener('click', () => switchMode('edit'));
+        for (const b of modeBtns) {
+          b.el.addEventListener('click', () => switchMode(b.id));
+        }
       }
 
       // Sticky Bottom Decision Bar & Collapsible Rewrite Drawer

@@ -78,5 +78,5 @@ gs.prototype.activeRoute = function () {
 
 ## 4. 备份与样式扩展注意点
 
-- `src/backup-reliability.js` 使用 `carrotBackupReliabilityCore({ kinds: Jo })`：保持 `ls`/`Jo` 包含原有 29 种 + 新增 4 种 = **33 种**卡片，避免破坏旧布局备份导入兼容性。
+- `src/backup-reliability.js` 使用 `carrotBackupReliabilityCore({ kinds: Jo })`：保持 `ls`/`Jo` 包含原有 29 种 + 新增 6 种（`focus-timer`、`feishu-calendar`、`feishu-tasks`、`dept-projects`、`dept-recent`、`wiki-approval`）= **35 种**卡片，避免破坏旧布局备份导入兼容性。
 - `styles.css` 由 `scripts/build-runtime.cjs` 拼接 `src/styles/base.css`（只读原样保留）+ `src/styles/summit.css`（所有新增 `.sd-*` 样式）生成。

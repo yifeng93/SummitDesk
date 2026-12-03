@@ -66,7 +66,7 @@
           "fx": 0,
           "fw": 0.27,
           "fy": 0,
-          "fh": 108,
+          "fh": 96,
           "clock": {
             "mode": "digital",
             "hourFormat": "24"
@@ -83,25 +83,28 @@
           "id": "card-sd-feishu-calendar",
           "fx": 0,
           "fw": 0.27,
-          "fy": 120,
-          "fh": 304,
+          "fy": 104,
+          "fh": 324,
           "feishuCalendar": {
             "view": "today"
           }
         },
         {
-          "kind": "recent",
-          "title": "最近打开",
-          "count": 8,
+          "kind": "focus-timer",
+          "title": "专注倒计时",
           "x": 0,
           "y": 6,
           "w": 3,
           "h": 3,
-          "id": "card-sd-recent",
+          "id": "card-sd-focus-timer",
           "fx": 0,
           "fw": 0.27,
           "fy": 436,
-          "fh": 204
+          "fh": 204,
+          "focusTimer": {
+            "defaultMinutes": 25,
+            "muted": false
+          }
         },
         {
           "kind": "feishu-tasks",

@@ -228,7 +228,7 @@ test('dept-projects renders active projects, collapses archived, expands sub-not
   assert.equal(saved, 1);
 });
 
-test('dept-recent hides overviews & inactive notes by default, reveals inactive on toggle, and honors renderEditor order', async () => {
+test('dept-recent hides overviews & inactive notes by default, collapses to latest 1 item, expands in place without new-note button, and honors renderEditor order', async () => {
   const files = [
     {
       path: '社群部门/会员成长/_项目总览.md',
@@ -242,6 +242,13 @@ test('dept-recent hides overviews & inactive notes by default, reveals inactive 
       basename: '现行规范',
       extension: 'md',
       stat: { mtime: 200 },
+      cache: { frontmatter: { type: 'topic', project: '会员成长', validity: 'current', updated: '2026-12-02' } }
+    },
+    {
+      path: '社群部门/会员成长/次新规范.md',
+      basename: '次新规范',
+      extension: 'md',
+      stat: { mtime: 180 },
       cache: { frontmatter: { type: 'topic', project: '会员成长', validity: 'current', updated: '2026-12-01' } }
     },
     {
@@ -255,19 +262,43 @@ test('dept-recent hides overviews & inactive notes by default, reveals inactive 
 
   const env = makeEnv(files);
   const { def } = env.registered.get('dept-recent');
-  const container = env.document.body.createDiv();
+  const grid = env.document.body.createDiv('hearth-grid');
+  grid.style.minHeight = '760px';
+  const cardWrapper = grid.createDiv('hearth-card');
+  cardWrapper.style.top = '652px';
+  cardWrapper.style.height = '104px';
+  const container = cardWrapper.createDiv();
   const card = { kind: 'dept-recent', deptRecent: { departmentFolder: '社群部门', count: 12, includeOverviews: false, includeInactive: false } };
 
   await def.render(env.ctx, card, container);
+  assert.doesNotMatch(container.textContent, /新建知识页/, 'should not render + 新建知识页 button');
   assert.match(container.textContent, /现行规范/);
+  assert.doesNotMatch(container.textContent, /次新规范/, 'collapsed mode shows only latest 1 item');
   assert.doesNotMatch(container.textContent, /_项目总览/);
   assert.doesNotMatch(container.textContent, /旧版规范/);
+
+  // Click expand -> shows all items, inactive toggle, and temporarily grows card height
+  const expandBtn = container.querySelector('.sd-recent-expand-toggle');
+  assert.ok(expandBtn);
+  assert.match(expandBtn.textContent, /展开全部 \(2\)/);
+  expandBtn.click();
+  assert.match(container.textContent, /次新规范/);
+  assert.equal(cardWrapper.style.height, '380px');
+  assert.equal(grid.style.minHeight, '1032px');
 
   const toggle = container.querySelector('.sd-recent-inactive-toggle');
   assert.ok(toggle);
   toggle.click();
   assert.match(container.textContent, /旧版规范/);
   assert.ok(container.querySelector('.sd-note-inactive'));
+
+  // Collapse restores original height
+  const collapseBtn = container.querySelector('.sd-recent-expand-toggle');
+  assert.equal(collapseBtn.textContent, '收起');
+  collapseBtn.click();
+  assert.doesNotMatch(container.textContent, /次新规范/);
+  assert.equal(cardWrapper.style.height, '104px');
+  assert.equal(grid.style.minHeight, '760px');
 
   // renderEditor(containerEl, editorModal)
   const editorEl = env.document.body.createDiv();
@@ -348,12 +379,12 @@ test('dept-projects filters by project_kind, renders kind badges, and persists p
   await def.render(env.ctx, card, container);
   assert.equal(container.querySelectorAll('.sd-kind-badge').length, 3);
   assert.ok(container.querySelector('.sd-status-filter.sd-seg-group'), 'status filters should use connected segmented group');
-  assert.ok(container.querySelector('.sd-kind-filter.sd-seg-group'), 'kind filters should use connected segmented group');
+  const kindSelect = container.querySelector('.sd-kind-select');
+  assert.ok(kindSelect, 'kind filter should render as compact select inside toolbar');
   assert.ok(container.querySelector('.sd-project-title')?.getAttribute('title'), 'project title should expose hover tooltip');
 
-  const assetFilterBtn = [...container.querySelectorAll('.sd-kind-filter button')].find(b => b.textContent.includes('可复用模块'));
-  assert.ok(assetFilterBtn, 'expected project_kind filter pill for 可复用模块');
-  assetFilterBtn.click();
+  kindSelect.value = 'asset';
+  kindSelect.dispatchEvent(new env.window.Event('change'));
   assert.match(container.textContent, /模块-破冰/);
   assert.doesNotMatch(container.textContent, /春季沙龙/);
   assert.doesNotMatch(container.textContent, /社群思考/);

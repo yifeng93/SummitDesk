@@ -914,16 +914,16 @@ updated: "2026-12-02"
           id: `card-${id}-proj`,
           kind: 'dept-projects',
           title: `${deptName} · 项目总览`,
-          x: 0, y: 0, w: 12, h: 5,
-          fx: 0, fw: 1, fy: 0, fh: 430,
+          x: 0, y: 0, w: 12, h: 7,
+          fx: 0, fw: 1, fy: 0, fh: 640,
           deptProjects: { departmentFolder: deptName, viewMode: 'cards', sortBy: 'default', showArchived: false }
         },
         {
           id: `card-${id}-recent`,
           kind: 'dept-recent',
           title: `${deptName} · 最近更新`,
-          x: 0, y: 5, w: 12, h: 4,
-          fx: 0, fw: 1, fy: 442, fh: 300,
+          x: 0, y: 7, w: 12, h: 2,
+          fx: 0, fw: 1, fy: 652, fh: 104,
           deptRecent: { departmentFolder: deptName, count: 12, includeOverviews: false, includeInactive: false }
         }
       ]

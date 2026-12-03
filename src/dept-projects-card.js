@@ -100,7 +100,7 @@
         kind: 'dept-projects',
         title: '部门项目',
         w: 12,
-        h: 6,
+        h: 7,
         deptProjects: {
           departmentFolder: '',
           viewMode: 'cards',
@@ -182,6 +182,26 @@
         cardDef.render(ctx, card, containerEl);
       });
 
+      const kindSel = actions.createEl('select', {
+        cls: 'sd-select sd-kind-select',
+        attr: { 'aria-label': '按项目类型筛选' }
+      });
+      for (const [val, label] of [
+        ['all', '全部类型'],
+        ['direction', '长期主题'],
+        ['initiative', '活动/项目'],
+        ['asset', '可复用模块']
+      ]) {
+        const o = kindSel.createEl('option', { text: label });
+        o.value = val;
+      }
+      kindSel.value = st.kindFilter;
+      kindSel.addEventListener('change', () => {
+        st.kindFilter = kindSel.value;
+        containerEl.empty();
+        cardDef.render(ctx, card, containerEl);
+      });
+
       const sortSel = actions.createEl('select', { cls: 'sd-select' });
       for (const [val, label] of [['default', '默认排序'], ['updated', '最近更新'], ['name', '按名称']]) {
         const o = sortSel.createEl('option', { text: label });
@@ -200,25 +220,6 @@
         attr: { type: 'button' }
       });
       newProjBtn.addEventListener('click', () => ctx?.plugin?.wikiScaffold?.openProjectModal?.(deptFolder));
-
-      const kindBar = root.createDiv({ cls: 'sd-seg-group sd-kind-filter' });
-      for (const opt of [
-        { id: 'all', label: '全部类型' },
-        { id: 'direction', label: '长期主题' },
-        { id: 'initiative', label: '活动/项目' },
-        { id: 'asset', label: '可复用模块' }
-      ]) {
-        const kBtn = kindBar.createEl('button', {
-          cls: `sd-pill${st.kindFilter === opt.id ? ' is-active' : ''}`,
-          text: opt.label,
-          attr: { type: 'button' }
-        });
-        kBtn.addEventListener('click', () => {
-          st.kindFilter = opt.id;
-          containerEl.empty();
-          cardDef.render(ctx, card, containerEl);
-        });
-      }
 
       const visible = allProjects.filter((p) => {
         if (st.kindFilter !== 'all' && p.projectKind !== st.kindFilter) return false;
